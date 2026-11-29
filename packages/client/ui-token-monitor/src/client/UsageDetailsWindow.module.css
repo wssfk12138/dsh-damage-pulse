@@ -46,7 +46,7 @@
 .resize[data-edge="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
 .resize[data-edge="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
 .resize:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
-.tokenPair { white-space: nowrap; }
+.tokenPair { display: flex; gap: 1em; white-space: nowrap; }
 .requestInfo { font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
 .requestInfo summary { cursor: pointer; color: var(--dsw-alias-label-tertiary); }
 .window[data-compact="true"] .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 4px; }
@@ -100,3 +100,7 @@
    list in .menuSurface so the card can never be clamped back over the button
    it hangs from; the fallback keeps the panel's own design maximum. */
 .menuSurface[role="menu"] { z-index: 1400; max-width: min(360px, calc(100vw - 24px)); max-height: min(var(--tm-detail-menu-max, 460px), 460px); }
+
+.serviceMark { display: block; font-weight: 600; color: var(--dsw-alias-detail-brand); overflow-wrap: anywhere; }
+
+.serviceMark + .serviceMark { margin-top: 3px; }

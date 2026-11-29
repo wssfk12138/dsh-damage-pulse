@@ -21,6 +21,7 @@ export interface ModuleServices {
   settings: TokenMonitorSettingsHandle
   priceTable(): PricingTable
   readProvider(provider: string): TokenMonitorSettings
+  serviceUsage?: () => { rows: import('@deepseek-ai/dsh-token-monitor-contract').DetailRow[]; statementUnavailable: boolean }
   billing?: {
     readSnapshot(): BillingSnapshot
     priceRecord(record: UsageRecord, frozen: BillingSnapshot | undefined): UsageRecord

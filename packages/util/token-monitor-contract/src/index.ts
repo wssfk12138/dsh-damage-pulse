@@ -347,6 +347,12 @@ export type DetailStatus = 'success' | 'error' | 'cancelled'
 export interface DetailSession { id: string; title: string; project: string; child: boolean; parent?: string | undefined }
 /** One provider attempt. Missing telemetry remains unknown for old records. */
 export interface DetailRow {
+  /** Only tool names explicitly requested in this assistant message; not a paid-service receipt. */
+  linkedServices?: Array<keyof typeof import('./service-bill.ts').serviceUnits>
+  requestedServices?: string[]
+  serviceUsage?: { kind: keyof typeof import('./service-bill.ts').serviceUnits; quantity?: number; references: string[];
+    source: 'observed' | 'statement'; dateOnly?: boolean }
+
   feeExplanation?: {
     rule?: import('./billing.ts').BillingModelRule
     applied?: import('./billing.ts').BillingApplied

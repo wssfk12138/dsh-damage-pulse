@@ -1,3 +1,5 @@
+import type { DetailRow } from '@deepseek-ai/dsh-token-monitor-contract'
+import { serviceRequests } from './service-usage.ts'
 import type { UsageRecord } from './types.ts'
 
 export type UsageSummaryRange = 'all' | '30d' | '7d' | 'yesterday' | 'today' | 'custom'
@@ -9,6 +11,7 @@ export interface UsageSummaryWindow {
 }
 
 export interface UsageSummary {
+  statementUnavailable?: boolean
   range: UsageSummaryRange
   from: string | null
   to: string
@@ -77,7 +80,7 @@ function validWindow(window: UsageSummaryWindow | undefined): UsageSummaryWindow
 /** Aggregate all usage identities; historical prices only contribute to monetary metrics. */
 import { isOfficialProvider } from './pricing.ts'
 
-export function summarizeUsage(records: readonly UsageRecord[], range: UsageSummaryRange, now = Date.now(), provider?: string, window?: UsageSummaryWindow): UsageSummary | undefined {
+export function summarizeUsage(records: readonly UsageRecord[], range: UsageSummaryRange, now = Date.now(), provider?: string, window?: UsageSummaryWindow, services: readonly DetailRow[] = [], statementUnavailable = false): UsageSummary | undefined {
   if (!['all', '30d', '7d', 'yesterday', 'today', 'custom'].includes(range)) return undefined
   // 自定义范围按调用方给出的毫秒边界聚合，与使用记录列表使用同一窗口；边界非法时不可聚合。
   const custom = range === 'custom' ? validWindow(window) : undefined
@@ -103,20 +106,29 @@ export function summarizeUsage(records: readonly UsageRecord[], range: UsageSumm
   const outputTokens = selected.reduce((sum, record) => sum + record.outputTokens, 0)
   const cacheHitTokens = selected.reduce((sum, record) => sum + record.cacheReadTokens, 0)
   const cacheWriteTokens = selected.reduce((sum, record) => sum + record.cacheWriteTokens, 0)
-  const activeDays = new Set(selected.map(record => beijingDate(record.timestamp)).filter((date): date is string => date !== undefined)).size
+  const serviceRows = provider && !isOfficialProvider(provider) ? [] : services.filter(row => {
+    if (row.status !== 'success') return false
+    if (custom) return row.timestamp >= custom.from && row.timestamp <= custom.to
+    const date = beijingDate(row.timestamp)
+    return row.timestamp <= now && date !== undefined && (from === null || date >= from) && date <= to
+  })
+  const dates = [...selected, ...serviceRows].map(row => beijingDate(row.timestamp)).filter((d): d is string => !!d)
+  const activeDays = new Set(dates).size
+  const combined = spendCny + serviceRows.reduce((sum,row) => sum + (row.cost ?? 0), 0)
   const totalTokens = inputTokens + cacheHitTokens + cacheWriteTokens + outputTokens
-  const roundedSpend = selected.length > 0 && priced.length === 0 ? null : Math.round(spendCny * 1000000) / 1000000
+  const roundedSpend = dates.length > 0 && !priced.length && !serviceRows.some(row => row.cost !== undefined) ? null : Math.round(combined * 1000000) / 1000000
   return {
+    ...(statementUnavailable && (!provider || isOfficialProvider(provider)) ? { statementUnavailable: true } : {}),
     range,
-    from: selected.length === 0 ? null : from ?? beijingDate(selected.reduce((earliest, record) => Math.min(earliest, record.timestamp), Infinity)) ?? null,
+    from: dates.length ? from ?? dates.reduce((a,b) => a < b ? a : b) : null,
     to,
     spendCny: roundedSpend,
-    requestCount: selected.length,
+    requestCount: selected.length + serviceRows.reduce((sum, row) => sum + serviceRequests(row), 0),
     totalTokens,
     cacheHitTokens,
     cacheHitRate: inputTokens + cacheHitTokens > 0 ? cacheHitTokens / (inputTokens + cacheHitTokens) : 0,
     activeDays,
-    costPer100mTokensCny: pricedTokens > 0 && roundedSpend !== null ? roundedSpend / pricedTokens * 100000000 : null,
+    costPer100mTokensCny: pricedTokens > 0 && roundedSpend !== null ? spendCny / pricedTokens * 100000000 : null,
     activeDaySpendCny: activeDays > 0 && roundedSpend !== null ? roundedSpend / activeDays : null,
   }
 }

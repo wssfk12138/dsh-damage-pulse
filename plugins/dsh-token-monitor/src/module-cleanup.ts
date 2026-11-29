@@ -1,7 +1,20 @@
 /** Permanent tombstone cleanup; does not load or recreate any removed runtime. */
 import type { Context } from '@deepseek-ai/cordis'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { unlink } from 'node:fs/promises'
 import { confinedPath } from './module-files.ts'
+
+export const serviceBillFile = 'service-bill.json'
+
+/** Serialize explicitly requested erasure with in-flight statement updates. */
+export async function eraseServiceBill(dataDir: string): Promise<void> {
+  const file = await confinedPath(dataDir, serviceBillFile)
+  try {
+    await withFileLock(file, () => unlink(file))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
 
 export async function eraseRemovedPlugin(ctx: Context, dataDir: string, selection: { configuration: boolean; history: boolean }): Promise<void> {
   if (selection.configuration) {
@@ -24,7 +37,9 @@ export async function eraseRemovedPlugin(ctx: Context, dataDir: string, selectio
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
     }
   }
-  if (selection.history) for (const name of ['usage.jsonl', 'request-details.jsonl']) {
+  if (!selection.history) return
+  await eraseServiceBill(dataDir)
+  for (const name of ['usage.jsonl', 'request-details.jsonl']) {
     try { await unlink(await confinedPath(dataDir, name)) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   }

@@ -1,3 +1,5 @@
+import { serviceUnits } from '@deepseek-ai/dsh-token-monitor-contract/src/service-bill.ts'
+import { serviceNames } from './ServiceBillPanel.tsx'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Input, Menu, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -198,7 +200,8 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
   const projects = [...new Set(data?.sessions.map(item => item.project).filter(Boolean) ?? [])].sort()
   const sessions = data?.sessions.filter(item => !filters.project || item.project === filters.project) ?? []
   const sessionLabel = (item: typeof sessions[number]) => item.title + ' · ' + item.id + ' · ' + item.project
-  const token = (value: number | undefined, label: DetailKey, symbol: string, className: string | undefined) => <span className={className} title={t(label) + ': ' + (value === undefined ? t('unknown') : String(value))}>{symbol} {value === undefined ? t('unknown') : compactTokens(value)}</span>
+  const token = (value: number | undefined, label: DetailKey, symbol: string, className: string | undefined) =>
+    value == null ? null : <span className={className} title={t(label) + ': ' + value}>{symbol} {compactTokens(value)}</span>
   const timing = (row: DetailRow, total: boolean) => {
     const ms = total ? row.totalMs : row.firstMs
     return <div className={styles[latencyTone(ms, total)]}><div className={styles.timing}>{t(total ? 'total' : 'first')} {ms === undefined ? t('unknown') : t('duration', { value: (ms / 1000).toFixed(2) })}</div></div>
@@ -206,12 +209,35 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
   const visibleColumns = detailColumns.filter(id => columns.includes(id) && (id !== 'fee' || billingInstalled) && (id !== 'status' || filters.tab === 'errors'))
   const cell = (row: DetailRow, key: DetailColumn) => {
     const meta = data?.sessions.find(item => item.id === row.sessionId)
+    const service = row.serviceUsage
+    if (service) {
+      const label = t(serviceNames[service.kind])
+      switch (key) {
+        case 'model': return <><div>{label}{service.quantity != null && <> · {t(serviceUnits[service.kind])} {service.quantity}</>}</div><div className={styles.secondary}>{row.provider}</div></>
+        case 'fee': return <><div>{row.cost == null ? '—' : '¥' + row.cost.toFixed(6)}</div><small>{t(service.source === 'statement' ? 'billSettled' : row.cost == null ? 'billObserved' : 'billEstimated')}</small></>
+        case 'session': return <div className={styles.ellipsis} title={service.references.join(' · ')}>{row.sessionId || service.references[0] || '—'}</div>
+        case 'time': if (service.dateOnly) return beijingDateTime(row.timestamp).slice(0, 10); break
+        case 'project': case 'reasoningTokens': case 'reasoningEffort': return '—'
+      }
+    }
     switch (key) {
-      case 'model': return <><div>{row.model}</div><div className={styles.secondary}>{meta?.child ? t('child') : row.provider}</div></>
+      case 'model': return <>
+        <div>{row.model}</div><div className={styles.secondary}>{meta?.child ? t('child') : row.provider}</div>
+        {row.linkedServices?.map(kind => <div className={styles.serviceMark} key={kind}>{t(serviceNames[kind])}</div>)}
+        {row.requestedServices?.map(name => <div className={styles.serviceMark} key={name}>{t('billRequested')} · {name}</div>)}
+      </>
       case 'session': return <><div className={styles.ellipsis} title={(meta?.title ?? row.sessionId) + ' · ' + row.sessionId}>{meta?.title ?? row.sessionId}</div><div className={styles.secondary}><div className={styles.ellipsis} title={meta?.project}>{meta?.project || t('missingProject')}</div></div></>
       case 'provider': return <div className={styles.ellipsis} title={row.provider}>{row.provider}</div>
       case 'project': return <div className={styles.ellipsis} title={meta?.project}>{meta?.project || t('missingProject')}</div>
-      case 'tokens': return <><div className={styles.tokenPair}>{token(row.inputTokens, 'input', '↓', styles.input)}　{token(row.outputTokens, 'output', '↑', styles.output)}</div><div>{token(row.cacheReadTokens, 'cache', '◉', styles.cache)}</div></>
+      case 'tokens':
+        if (row.inputTokens == null && row.outputTokens == null && row.cacheReadTokens == null) return null
+        return <>
+          {(row.inputTokens != null || row.outputTokens != null) && <div className={styles.tokenPair}>
+            {token(row.inputTokens, 'input', '↓', styles.input)}
+            {token(row.outputTokens, 'output', '↑', styles.output)}
+          </div>}
+          {token(row.cacheReadTokens, 'cache', '◉', styles.cache)}
+        </>
       case 'reasoningTokens': return <span title={row.reasoningTokens === undefined ? t('unknown') : String(row.reasoningTokens)}>{row.reasoningTokens === undefined ? t('unknown') : compactTokens(row.reasoningTokens)}</span>
       case 'reasoningEffort': return row.reasoningEffort ?? t('unknown')
       case 'fee': return <div className={styles.feeCell}><span>{row.billingStatus === 'unpriced' ? t('unpriced') : row.billingStatus === 'disabled' ? t('disabled') : row.cost === undefined ? t('unknown') : '¥' + row.cost.toFixed(6)}</span><button type="button" className={styles.feeInfo} aria-label={t('feeDetails')} aria-expanded={feePopover?.row.id === row.id} aria-controls="token-monitor-fee-popover"
@@ -220,7 +246,10 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
         onClick={(event) => { const anchor = event.currentTarget; clearFeeHide(); setFeePopover(current => current?.row.id === row.id && current.pinned ? undefined : { row, anchor, pinned: true }) }}><span aria-hidden="true">i</span></button></div>
       case 'latency': return <div title={t('timingHint')}>{timing(row, false)}{timing(row, true)}</div>
       case 'time': return <div title={t('started') + ': ' + (row.startedAt === undefined ? t('unknown') : beijingDateTime(row.startedAt).replace('T', ' ')) + '\n' + t('ended') + ': ' + (row.endedAt === undefined ? t('unknown') : beijingDateTime(row.endedAt).replace('T', ' '))}><div>{beijingDateTime(row.timestamp).slice(0, 10)}</div><div>{beijingDateTime(row.timestamp).slice(11)}<span className={row.peak ? styles.peak : styles.valley}>{row.peak === undefined ? '—' : t(row.peak ? 'peak' : 'valley')}</span></div></div>
-      case 'status': return <details className={styles.bad}><summary>{row.status === 'cancelled' ? t('cancelledStatus') : errorLabel(row.errorType, t)}</summary><div>{t('http')}: {row.httpStatus ?? t('unknown')}</div><div className={styles.secondary}>{t('errorSafe')}</div></details>
+      case 'status': return <div className={styles.bad}>
+        <div>{row.status === 'cancelled' ? t('cancelledStatus') : errorLabel(row.errorType, t)}</div>
+        <div>{t('http')}: {row.httpStatus ?? t('unknown')}</div>
+      </div>
     }
   }
   return <>{createPortal(<section ref={windowRef} data-token-monitor-layer="details" role="dialog" aria-modal="false" aria-label={t('title')} className={styles.window}
@@ -280,7 +309,6 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
       </div>
       <div className={styles.hint}>{t('scope')} · {data && t('captured', { time: beijingDateTime(data.capturedAt).replace('T', ' ') })}</div>
       {page > 1 && <div className={styles.hint} role="status">{t('historicalSnapshot')}</div>}
-      {filters.tab === 'errors' && <div className={styles.hint}>{t('errorHistory')}</div>}
       <div className={styles.scroll} aria-busy={loading}>
         {error && <div role="alert" className={styles.message}>{t(error)}{data && ' · ' + t('staleData')}</div>}
         {!data ? (loading ? <div role="status" className={styles.message}>{t('loading')}</div> : !error && <div className={styles.message}>{t('empty')}</div>) : !data.rows.length ? <div className={styles.message}>{t('empty')}</div> :

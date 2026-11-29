@@ -139,6 +139,7 @@ export interface BalanceInfo {
 
 /** 北京时间自然日内的合格 DeepSeek 官方调用花费汇总。 */
 export interface TodaySpendInfo {
+  statementUnavailable?: boolean
   /** 北京时间下的 YYYY-MM-DD；协议字段仍使用 Asia/Shanghai 标识。 */
   date: string
   timeZone: 'Asia/Shanghai'

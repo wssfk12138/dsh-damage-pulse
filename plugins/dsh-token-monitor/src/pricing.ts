@@ -1,3 +1,6 @@
+import { CHINA_STATUTORY_HOLIDAYS } from '@deepseek-ai/dsh-token-monitor-contract/src/holiday-calendar.ts'
+export { CHINA_STATUTORY_HOLIDAYS }
+
 /**
  * DeepSeek 峰谷定价价格表与计费引擎。
  * 价格表版本：2026-09-13（Flash 系列含 Vision-Exp 分时调价；V4 Pro 计费方式不变）。
@@ -168,25 +171,7 @@ export function beijingWeekday(ts: number): number {
   return weekday === undefined ? -1 : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday)
 }
 
-/**
- * 中国法定节假日（北京时间日期，YYYY-MM-DD）。
- *
- * 官方计费说明：北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00
- * 为高峰时段；其余时段，包括周末及中国法定节假日全天均为空闲时段。
- * 来源：https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
- * 数据：国务院办公厅 2026 年部分节假日安排。该年度的调休上班日（2026-01-04、02-14、
- * 02-28、05-09、09-20、10-10）按官方口径仍属「周一至周五」之外，因此不收进本表；
- * 新年度安排公布后需要同步更新，未收录的年份按周末规则处理。
- */
-export const CHINA_STATUTORY_HOLIDAYS: ReadonlySet<string> = new Set([
-  '2026-01-01', '2026-01-02', '2026-01-03',
-  '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20', '2026-02-21', '2026-02-22', '2026-02-23',
-  '2026-04-04', '2026-04-05', '2026-04-06',
-  '2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05',
-  '2026-06-19', '2026-06-20', '2026-06-21',
-  '2026-09-25', '2026-09-26', '2026-09-27',
-  '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07',
-])
+
 
 /** 取时间戳对应的北京时间日期（YYYY-MM-DD）；解析失败返回空串。 */
 export function beijingDate(ts: number): string {

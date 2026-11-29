@@ -9,7 +9,7 @@ import { displayProviderId, sameProviderFamily } from './pricing.ts'
 export class DetailQueries {
   private snapshots = new Map<string, { at: number; rows: DetailRow[]; sessions: DetailSession[] }>()
   private generation = 0
-  constructor(private ledger: UsageStorage, private store: DetailStore, _table: PricingTable) {}
+  constructor(private ledger: UsageStorage, private store: DetailStore, _table: PricingTable, private services: () => DetailRow[] = () => []) {}
   /** Query one bounded page; reject invalid time bounds and expired snapshots. */
   query(p: URLSearchParams, now = Date.now()): DetailPage {
     const size = Number(p.get('size') ?? 20), page = Number(p.get('page') ?? 1), tab = p.get('tab') ?? 'usage', range = p.get('range') ?? 'today'
@@ -29,7 +29,15 @@ export class DetailQueries {
           ...(record.cacheBreakdownRecorded === false ? {} : { costCacheRead: record.costCacheRead, costCacheWrite: record.costCacheWrite }) }
         merged.set(id, row)
       })
-      for (const row of this.store.attempts.values()) if (!merged.has(row.id)) merged.set(row.id, row)
+      for (const row of this.store.attempts.values()) if (!row.serviceUsage && !merged.has(row.id)) merged.set(row.id, { ...row })
+      for (const row of this.services()) {
+        const owner = this.store.serviceParents?.get(row.id)
+        const parent = owner ? merged.get(owner) : undefined
+        if (parent && row.serviceUsage) {
+          parent.linkedServices = [...new Set([...(parent.linkedServices ?? []), row.serviceUsage.kind])]
+          merged.set(row.id, { ...row, sessionId: parent.sessionId })
+        } else merged.set(row.id, row)
+      }
       snapshot = { at: now, sessions: [...this.store.sessions.values()], rows: [...merged.values()].sort((a,b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id)) }
       token = now + ':' + ++this.generation
       if (this.snapshots.size >= 8) this.snapshots.delete(this.snapshots.keys().next().value!)

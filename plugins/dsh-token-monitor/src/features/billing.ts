@@ -10,6 +10,10 @@ import { requestBalanceJson } from '../balance-network.ts'
 import { registerBalanceApi, registerBalanceTools } from '../balance-api.ts'
 import { PlanQuotaRegistry, registerPlanQuotaApi } from '../plan-quota.ts'
 import { registerBillingTools } from '../billing-tools.ts'
+import { observeServices } from '../service-observer.ts'
+import { serviceUsageRows, serviceRequests } from '../service-usage.ts'
+import { beijingDateKey } from '../todaySpend.ts'
+import { ServiceBillLedger, registerServiceBill } from '../service-bill.ts'
 import { registerBudgetRoutes } from '../budget-routes.ts'
 import { registerChargeEventsRoute } from '../charge-route.ts'
 import { registerProtectedRoute } from '../http-trust.ts'
@@ -20,6 +24,26 @@ import { recordCharge, resetCharges } from '../charge.ts'
 import { migrateBalanceEndpointPolicy } from '../balance-migration.ts'
 
 export function apply(ctx: Context, services: ModuleServices): void {
+  const statements = new ServiceBillLedger(services.storage.dataDir)
+  const serviceUsage = () => {
+    const bills = statements.readCurrent()
+    return { rows: serviceUsageRows(services.details.serviceAttempts.values(), bills ?? []), statementUnavailable: bills === undefined }
+  }
+  ctx.effect(() => {
+    services.serviceUsage = serviceUsage
+    services.storage.serviceSpend = date => {
+      let cost = 0, calls = 0
+      const { rows, statementUnavailable } = serviceUsage()
+      for (const row of rows) if (row.status === 'success' && beijingDateKey(row.timestamp) === date) {
+        cost += row.cost ?? 0; calls += serviceRequests(row)
+      }
+      return { cost, calls, statementUnavailable }
+    }
+    const stop = observeServices(row => {
+      services.details.add(row)
+    }, () => ctx.logger.warn('Service usage observation unavailable'))
+    return () => { stop(); delete services.serviceUsage; delete services.storage.serviceSpend }
+  }, 'token-monitor: official service usage')
   const billing: NonNullable<ModuleServices['billing']> = {
     readSnapshot: () => readBillingSnapshot(services.store, services.settings),
     priceRecord: (record, frozen) => {
@@ -75,6 +99,7 @@ export function apply(ctx: Context, services: ModuleServices): void {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(services.storage.todaySpend()))
     } }), 'token-monitor: today spend route')
+    registerServiceBill(web, services.storage.dataDir)
     registerBudgetRoutes(web, services.storage, () => services.settings.user().dailyBudgetCny, services.priceTable())
     registerChargeEventsRoute(web)
   })

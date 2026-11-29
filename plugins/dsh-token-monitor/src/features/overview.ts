@@ -14,7 +14,7 @@ function readWindow(params: URLSearchParams): UsageSummaryWindow | undefined {
 
 export function apply(ctx: Context, services: ModuleServices): void {
   const { storage, details } = services
-  const queries = new DetailQueries(storage, details, services.priceTable())
+  const queries = new DetailQueries(storage, details, services.priceTable(), () => services.serviceUsage?.().rows ?? [])
   const metadata = createMetadataLoader(ctx, details, () => [...storage.history().map(row => row.sessionId), ...[...details.attempts.values()].map(row => row.sessionId)])
   ctx.inject(['webServer', 'connection'], web => {
     registerDetailsRoute(web, queries, metadata)
@@ -33,8 +33,9 @@ export function apply(ctx: Context, services: ModuleServices): void {
       const range = url.searchParams.get('range') ?? 'today'
       const window = readWindow(url.searchParams)
       const valid = ['all', '30d', '7d', 'yesterday', 'today', 'custom'].includes(range) && (range !== 'custom' || window !== undefined)
+      const serviceUsage = valid ? services.serviceUsage?.() : undefined
       res.writeHead(valid ? 200 : 400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-      res.end(JSON.stringify(valid ? summarizeUsage(storage.history(), range as UsageSummaryRange, Date.now(), url.searchParams.get('provider') ?? undefined, window) : { error: { code: range === 'custom' ? 'INVALID_TIME' : 'INVALID_RANGE' } }))
+      res.end(JSON.stringify(valid ? summarizeUsage(storage.history(), range as UsageSummaryRange, Date.now(), url.searchParams.get('provider') ?? undefined, window, serviceUsage?.rows, serviceUsage?.statementUnavailable) : { error: { code: range === 'custom' ? 'INVALID_TIME' : 'INVALID_RANGE' } }))
     } }), 'token-monitor: usage summary route')
   })
 }

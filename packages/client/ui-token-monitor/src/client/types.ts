@@ -67,6 +67,7 @@ export interface BalanceInfo {
 
 /** Host 按北京时间自然日聚合的今日花费。 */
 export interface TodaySpendInfo {
+  statementUnavailable?: boolean
   date: string
   timeZone: 'Asia/Shanghai'
   currency: 'CNY'
@@ -80,6 +81,7 @@ export type UsageSummaryRange = 'all' | '30d' | '7d' | 'yesterday' | 'today' | '
 
 /** Aggregated token usage, cost, and cache metrics for a selected range. */
 export interface UsageSummary {
+  statementUnavailable?: boolean
   range: UsageSummaryRange
   from: string | null
   to: string

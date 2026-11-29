@@ -1,3 +1,4 @@
+import { ServiceBillPanel } from './ServiceBillPanel.tsx'
 import { useState } from 'react'
 import { Button, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DetailKey, DetailTranslate } from './detail-locales.ts'
@@ -51,13 +52,14 @@ function StandaloneOverview(props: OverviewProps) {
 function OverviewContent({ t, compact, billingInstalled = true, provider = '', providers = [], range = 'today', appliedCustom, onProviderChange, onRangeChange, refresh }: OverviewProps & { refresh: NonNullable<OverviewProps['refresh']> }) {
   const selectedRange = range
   const { data: summary, loading, error } = refresh.state
+  const [editBill, setEditBill] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [tab, setTab] = useState<OverviewTab>('spend')
   // 只有 Host 报告了真实套餐额度时才显示页签：计费模块未启用、或供应商
   // 只是配置了 key 而没有订阅套餐时，这里都不出现 Plan 额度。
   const planAvailability = usePlanQuotaAvailability(billingInstalled)
   const planAvailable = planAvailability === 'available'
-  const activeTab: OverviewTab = planAvailable ? tab : 'spend'
+  const activeTab: OverviewTab = tab === 'plan' && !planAvailable ? 'spend' : tab
   const customFrom = selectedRange === 'custom' ? appliedCustom?.from : undefined
   const customTo = selectedRange === 'custom' ? appliedCustom?.to : undefined
   const metrics: {
@@ -80,15 +82,18 @@ function OverviewContent({ t, compact, billingInstalled = true, provider = '', p
     <div className={styles.header}>
       <strong>{t('overviewTitle')}</strong>
       <div className={styles.actions}>
+        {billingInstalled && <Button variant="ghost" aria-expanded={editBill && !collapsed} onClick={() => { setEditBill(!editBill || collapsed); setCollapsed(false) }}>{t('billTab')}</Button>}
         <Button variant="ghost" onClick={refresh.onRefresh}>{t('overviewRefresh')}</Button>
         <Button variant="ghost" aria-expanded={!collapsed} onClick={() => { setCollapsed(value => !value) }}>{t(collapsed ? 'overviewExpand' : 'overviewCollapse')}</Button>
       </div>
     </div>
+    {summary?.statementUnavailable && <div className={styles.status} role="status">{t('billUnavailable')}</div>}
     <div hidden={collapsed}>
       <div className={styles.tabs} role="group" aria-label={t('overviewTabs')}>
         <Pill active={activeTab === 'spend'} aria-pressed={activeTab === 'spend'} onClick={() => { setTab('spend') }}>{t('overviewTabSpend')}</Pill>
         {planAvailable && <Pill active={activeTab === 'plan'} aria-pressed={activeTab === 'plan'} onClick={() => { setTab('plan') }}>{t('overviewTabPlan')}</Pill>}
       </div>
+      {billingInstalled && editBill && <ServiceBillPanel t={t} onSaved={refresh.onRefresh} />}
       {activeTab === 'plan' ? <PlanQuotaPanel t={t} active={!collapsed} /> : <>
         <div className={styles.scope}>
           {onProviderChange && <label className={styles.provider}>{t('provider')} <select aria-label={t('provider')} value={provider} onChange={event => onProviderChange(event.target.value)}><option value="">{t('allProviders')}</option>{providers.map(id => <option key={id} value={id}>{id}</option>)}</select></label>}

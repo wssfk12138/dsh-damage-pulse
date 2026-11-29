@@ -71,13 +71,13 @@ export function createTokenMonitorSettingsController(
   }
 }
 
-class RequestBodyError extends Error {
+export class RequestBodyError extends Error {
   constructor(readonly code: 'INVALID_JSON' | 'PAYLOAD_TOO_LARGE', message: string) {
     super(message)
   }
 }
 
-function sendJson(
+export function sendJson(
   response: ServerResponse,
   status: number,
   value: unknown,
@@ -106,7 +106,7 @@ function sendError(
   sendJson(response, status, body, false, headers)
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+export async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   const contentLength = request.headers['content-length']
   if (contentLength !== undefined) {
     const declared = Number(contentLength)

@@ -54,9 +54,19 @@ describe('Chinese statutory holiday valley pricing', () => {
     expect(workday?.costInput).toBe(2)
   })
 
+  it('uses the published 2027 holiday calendar for Flash and Pro', () => {
+    for (const [month, day] of [[1, 1], [2, 8], [4, 5], [5, 3], [6, 9], [9, 15], [10, 4]]) {
+      const at = beijing(2027, month, day, 10)
+      expect(priceUsage(1_000_000, 0, 0, 0, OFFICIAL_PROVIDER_ID, 'deepseek-flash', at)?.cost).toBe(1)
+      expect(priceUsage(1_000_000, 0, 0, 0, OFFICIAL_PROVIDER_ID, 'deepseek-v4-pro', at)?.cost).toBe(4.5)
+    }
+    expect(isPeakHour(beijing(2027, 5, 6, 10), PRICE_TABLE.peakHours)).toBe(true)
+    expect(isPeakHour(beijing(2027, 5, 8, 10), PRICE_TABLE.peakHours)).toBe(false)
+  })
+
   it('falls back to the weekend rule for years without a published calendar', () => {
     expect(isPeakHour(beijing(2027, 5, 3, 10), PRICE_TABLE.peakHours, new Set())).toBe(true)
-    expect(isStatutoryHoliday(beijing(2027, 5, 3, 10))).toBe(false)
-    expect(CHINA_STATUTORY_HOLIDAYS.size).toBe(33)
+    expect(isStatutoryHoliday(beijing(2028, 5, 3, 10))).toBe(false)
+    expect([...CHINA_STATUTORY_HOLIDAYS].filter(date => date.startsWith('2026-'))).toHaveLength(33)
   })
 })

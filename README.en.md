@@ -17,7 +17,13 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 ## Installation
 
-**Version 4.3.8 fixes marketplace compatibility rejection caused by host utility dependencies.** File locking and data paths now use shared packages provided by a compatible host, without requesting additional `0.1.7-alpha.2` copies. The host ranges declared in 4.3.7 are preserved. See [package.json](package.json) for exact versions and the [4.3.8 release notes](docs/releases/v4.3.8.md) for changes and verification coverage.
+**4.3.13** shows each error category and HTTP status directly in the failed requests table. [Release notes](docs/releases/v4.3.13.md)
+
+**4.3.12** leaves missing token counts blank and displays service quantities beside the service name. [Release notes](docs/releases/v4.3.12.md)
+
+**4.3.11** fixes service error classification, history removal and recovery from unreadable statements. Confirmed services and requested tools appear on separate lines. [Release notes](docs/releases/v4.3.11.md)
+
+**4.3.10** adds Harness 0.2.3-alpha.3 compatibility, the 2027 holiday calendar and unified model and official service usage with per-request service labels. [Release notes](docs/releases/v4.3.10.md)
 
 Add `dsh-damage-pulse` in the desktop Plugins page, install from [npm](https://www.npmjs.com/package/dsh-damage-pulse), or download the complete `.tgz` for your version from [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases).
 

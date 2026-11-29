@@ -21,7 +21,13 @@
 
 ## 安装
 
-**本仓库版本 4.3.8 修复插件市场对宿主工具包依赖的兼容性拦截。** 文件锁与数据路径工具改为使用兼容宿主提供的共享包，安装时不再要求额外的 `0.1.7-alpha.2` 副本。4.3.7 已声明的宿主范围继续保留；具体版本见 [package.json](package.json)，变更与验证范围见 [4.3.8 版本说明](docs/releases/v4.3.8.md)。
+**4.3.13** 直接显示错误类别与 HTTP 状态码。[版本说明](docs/releases/v4.3.13.md)
+
+**4.3.12** 精简用量明细，Token 缺失时留白，服务计量随名称显示。[版本说明](docs/releases/v4.3.12.md)
+
+**4.3.11** 修复服务错误分类、历史清理和补录账单异常，分行显示服务与工具标签。[版本说明](docs/releases/v4.3.11.md)
+
+**4.3.10** 新增 Harness 0.2.3-alpha.3 兼容、2027 年节假日峰谷计费和模型与官方服务统一用量明细。[版本说明](docs/releases/v4.3.10.md)
 
 桌面版「插件」页可添加 `dsh-damage-pulse`。也可以从 [npm](https://www.npmjs.com/package/dsh-damage-pulse) 安装，或从 [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases) 下载对应版本的完整 `.tgz`。
 

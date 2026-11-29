@@ -8,6 +8,7 @@ import { SessionRecordWriter } from './session-records.ts'
 import { registerHostCompatRoute } from './host-compat-route.ts'
 import { attachDisplayScope, registerDisplayScopeRoute } from './display-scope.ts'
 import { registerSessionCostsRoute } from './session-costs-route.ts'
+import { eraseServiceBill } from './module-cleanup.ts'
 import { UsageStorage } from './storage.ts'
 import { DetailStore, attachDetails } from './details.ts'
 import { registerTokenMonitorSettingsRoute } from './settings.ts'
@@ -106,6 +107,13 @@ export async function eraseData(ctx: Context, services: ModuleServices, id: stri
     } as never)
   }
   if (!selection.history) return
-  if (id === 'plugin' || id === 'overview') { services.storage.clear(); services.details.clear() }
-  else if (id === 'billing') services.storage.clearBilling()
+  if (id !== 'plugin' && id !== 'overview' && id !== 'billing') return
+  await eraseServiceBill(services.storage.dataDir)
+  if (id === 'billing') {
+    services.storage.clearBilling()
+    services.details.clearServiceCosts()
+  } else {
+    services.storage.clear()
+    services.details.clear()
+  }
 }

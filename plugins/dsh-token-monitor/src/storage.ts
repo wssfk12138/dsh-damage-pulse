@@ -24,7 +24,7 @@ export class UsageStorage {
   private readonly records: UsageRecord[] = []
   private readonly dailySpend = new Map<string, { cost: number; calls: number }>()
   private readonly seenSourceEvents = new Set<string>()
-  private readonly dataDir: string
+  readonly dataDir: string
 
   /** Clear plugin-owned history without touching host session logs. */
   clear(): void {
@@ -178,15 +178,18 @@ export class UsageStorage {
   }
 
   /** 按北京时间自然日聚合当前运行时已通过资格门禁的记录。 */
+  serviceSpend?: (date: string) => { cost: number; calls: number; statementUnavailable?: boolean }
   todaySpend(now = Date.now()): TodaySpendInfo {
     const date = beijingDateKey(now)
     const summary = this.dailySpend.get(date)
+    const services = this.serviceSpend?.(date)
     return {
       date,
       timeZone: 'Asia/Shanghai',
       currency: 'CNY',
-      cost: summary?.cost ?? 0,
-      calls: summary?.calls ?? 0,
+      ...(services?.statementUnavailable ? { statementUnavailable: true } : {}),
+      cost: (summary?.cost ?? 0) + (services?.cost ?? 0),
+      calls: (summary?.calls ?? 0) + (services?.calls ?? 0),
       updatedAt: now,
     }
   }

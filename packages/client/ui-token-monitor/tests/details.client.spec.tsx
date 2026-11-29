@@ -154,7 +154,7 @@ it('renders keyless visible output with two-line tokens, timings, exact fee and 
   expect(screen.getByTitle('未缓存输入: 1234').textContent).toBe('↓ 1.2K')
   expect(screen.getByTitle('缓存命中: 40000').textContent).toBe('◉ 40.0K')
   const text = screen.getByRole('table').textContent
-  expect(text).toMatchInlineSnapshot('"模型对话Token本地费用延迟记录时间deepseek-v4-flashdeepseek-official同名对话Project A↓ 1.2K　↑ 56◉ 40.0K¥0.012345i首字 2.00 s总耗时 190.00 s2026-09-1410:01:02峰deepseek-v4-pro子代理同名对话Project B↓ 未记录　↑ 未记录◉ 未记录未记录i首字 未记录总耗时 未记录2026-09-1410:01:02谷"')
+  expect(text).toMatchInlineSnapshot('"模型对话Token本地费用延迟记录时间deepseek-v4-flashdeepseek-official同名对话Project A↓ 1.2K↑ 56◉ 40.0K¥0.012345i首字 2.00 s总耗时 190.00 s2026-09-1410:01:02峰deepseek-v4-pro子代理同名对话Project B未记录i首字 未记录总耗时 未记录2026-09-1410:01:02谷"')
   fireEvent.change(screen.getByLabelText('background chat'), { target: { value: 'still usable' } })
   expect((screen.getByLabelText('background chat') as HTMLInputElement).value).toBe('still usable')
 })
@@ -292,4 +292,30 @@ it('handles independent latency thresholds and keeps a resized window within a n
   const rect = clampWindow({ x: 1200, y: 900, width: 1100, height: 700 }, 390, 640)
   expect(rect.x + rect.width).toBeLessThanOrEqual(382); expect(rect.y + rect.height).toBeLessThanOrEqual(632)
   expect(beijingDateTime(time)).toBe('2026-09-14T10:01:02')
+})
+
+it('reserves the Token column for recorded counts, including zero', async () => {
+  const data = payload as DetailPage
+  const model = data.rows[1]!
+  mount({ ...data, rows: [
+    { ...model, outputTokens: 0, linkedServices: ['ocr'], requestedServices: ['web_search'] },
+    { ...model, id: 'service', model: 'Search', serviceUsage: { kind: 'search', quantity: 1, references: [], source: 'observed' } },
+    { ...model, id: 'no-counts' },
+  ] })
+  await screen.findByText('请求的工具 · web_search')
+  const cells = (column: string) => Array.from(document.querySelectorAll('tbody td[data-column=' + column + ']'), cell => cell.textContent)
+  expect(cells('tokens')).toEqual(['↑ 0', '', ''])
+  expect(cells('model')[0]).toContain('OCR')
+  expect(cells('model')[1]).toContain('独立 Search · 成功请求数 1')
+})
+
+it('shows the HTTP status directly when the error tab opens', async () => {
+  const data = payload as DetailPage
+  mount({ ...data, rows: [{ ...data.rows[0]!, status: 'error', errorType: 'rate_limit', httpStatus: 429 }] })
+  fireEvent.click(screen.getByRole('button', { name: '错误请求' }))
+  const http = await screen.findByText('HTTP 状态: 429')
+  const cell = within(http.closest('td')!)
+  expect(cell.getByText('请求限流')).toBeTruthy()
+  expect(http.closest('details')).toBeNull()
+  expect(screen.queryByText(/错误记录从此功能启用后开始采集/)).toBeNull()
 })

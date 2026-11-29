@@ -17,6 +17,7 @@ describe('client peak-period projection', () => {
     ['statutory holiday morning peak-shaped hour', Date.UTC(2026, 9, 1, 10 - 8), false],
     ['statutory holiday before the effective date', Date.UTC(2026, 5, 19, 10 - 8), true],
     ['statutory holiday afternoon peak-shaped hour', Date.UTC(2026, 8, 25, 14 - 8), false],
+    ['2027 May holiday', Date.UTC(2027, 4, 3, 2), false],
     ['ordinary Tuesday morning peak', Date.UTC(2026, 8, 29, 10 - 8), true],
   ])('%s', (_label, timestamp, expected) => {
     expect(isPeakPeriod(timestamp as number)).toBe(expected)

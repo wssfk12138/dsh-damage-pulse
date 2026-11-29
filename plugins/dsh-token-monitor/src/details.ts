@@ -14,6 +14,9 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { DetailRow, DetailSession } from '@deepseek-ai/dsh-token-monitor-contract'
 import type { PricingTable } from './pricing.ts'
 import { sameProviderFamily } from './pricing.ts'
+import { serviceUnits } from '@deepseek-ai/dsh-token-monitor-contract/src/service-bill.ts'
+import { classifyFailure } from './request-failure.ts'
+export { classifyFailure } from './request-failure.ts'
 import { DetailQueries } from './detail-query.ts'
 import { registerProtectedRoute } from './http-trust.ts'
 
@@ -53,14 +56,32 @@ export function createMetadataLoader(ctx: Context, store: DetailStore, ids: () =
   }
 }
 export class DetailStore {
+  readonly serviceAttempts = new Map<string, DetailRow>()
+  readonly serviceParents = new Map<string, string>()
   readonly attempts = new Map<string, DetailRow>()
   readonly sessions = new Map<string, DetailSession>()
   private readonly file: string
   /** Erase only plugin request metadata; collection can continue immediately. */
   clear(): void {
     replaceHistoryFile(this.file, '')
+    this.serviceAttempts.clear(); this.serviceParents.clear()
     this.attempts.clear()
     this.sessions.clear()
+  }
+  clearServiceCosts(): void {
+    if (![...this.serviceAttempts.values()].some(row => row.cost !== undefined)) return
+    const lines = readFileSync(this.file, 'utf8').split('\n').map(line => {
+      try {
+        const record = JSON.parse(line)
+        if (record.kind === 'attempt' && record.value?.serviceUsage && record.value.cost !== undefined) {
+          delete record.value.cost
+          return JSON.stringify(record)
+        }
+      } catch { /* Keep unrelated or unreadable history intact. */ }
+      return line
+    })
+    replaceHistoryFile(this.file, lines.join('\n'))
+    for (const row of this.serviceAttempts.values()) delete row.cost
   }
   constructor(dir = dshHomePath('data', 'dsh-token-monitor')) {
     this.file = join(dir, 'request-details.jsonl')
@@ -70,18 +91,30 @@ export class DetailStore {
         try {
           const v = JSON.parse(line)
           if (v.kind === 'session' && typeof v.value?.id === 'string' && typeof v.value.title === 'string' && typeof v.value.project === 'string') this.sessions.set(v.value.id, { id: v.value.id, title: v.value.title.slice(0, 300), project: v.value.project, child: v.value.child === true, parent: typeof v.value.parent === 'string' ? v.value.parent : undefined })
-          if (v.kind === 'attempt' && validAttempt(v.value)) this.attempts.set(v.value.id, publicAttempt(v.value))
+          if (v.kind === 'service-parent' && typeof v.value?.request === 'string' && typeof v.value.parent === 'string') this.serviceParents.set(v.value.request,v.value.parent)
+          if (v.kind === 'attempt' && validAttempt(v.value)) this.index(publicAttempt(v.value))
         } catch { /* Preserve later rows after a malformed line. */ }
       }
     } catch { /* No telemetry file exists before activation. */ }
   }
   private save(kind: string, value: unknown) { try { appendFileSync(this.file, JSON.stringify({ kind, value }) + '\n', 'utf8') } catch { console.warn('[dsh-token-monitor] Request metadata persistence failed') } }
   remember(value: DetailSession) { if (JSON.stringify(this.sessions.get(value.id)) !== JSON.stringify(value)) { this.sessions.set(value.id, value); this.save('session', value) } }
-  add(value: DetailRow) { if (validAttempt(value) && !this.attempts.has(value.id)) { const safe = publicAttempt(value); this.attempts.set(value.id, safe); this.save('attempt', safe) } }
+  private index(row: DetailRow) {
+    this.attempts.set(row.id, row)
+    if (row.serviceUsage) this.serviceAttempts.set(row.id, row)
+  }
+  linkService(request: string, parent: string) {
+    const previous = this.serviceParents.get(request)
+    if (previous === parent || previous === '') return
+    const owner = previous === undefined ? parent : ''
+    this.serviceParents.set(request, owner)
+    this.save('service-parent', {request, parent: owner})
+  }
+  add(value: DetailRow) { if (validAttempt(value) && !this.attempts.has(value.id)) { const safe = publicAttempt(value); this.index(safe); this.save('attempt', safe) } }
   latestSuccessful(scope?: { sessionId?: string; provider?: string; model?: string }): DetailRow | undefined {
     // 概览只展示可读字段：优先最近一条含用量/延迟数据的成功记录。若最近的成功请求没有 usage，
     // 整组指标会被显示成“未记录”而掩盖更早的真实用量；全部缺数据时再退回最近的成功记录。
-    return [...this.attempts.values()].filter(row => row.status === 'success' && (scope === undefined
+    return [...this.attempts.values()].filter(row => row.status === 'success' && !row.serviceUsage && (scope === undefined
       || (scope.sessionId === undefined || row.sessionId === scope.sessionId)
       && sameProviderFamily(scope.provider, row.provider)
       && (scope.model === undefined || row.model === scope.model)))
@@ -107,9 +140,15 @@ function validAttempt(v: DetailRow): boolean {
 }
 /** Select only product-visible fields from durable rows, excluding unknown historical fields. */
 export function publicAttempt(v: DetailRow): DetailRow {
-  return { id: v.id, sessionId: v.sessionId, sourceEventSeq: v.sourceEventSeq, timestamp: v.timestamp, provider: v.provider, model: v.model, status: v.status, startedAt: v.startedAt, endedAt: v.endedAt, firstMs: v.firstMs, totalMs: v.totalMs, inputTokens: v.inputTokens, outputTokens: v.outputTokens, cacheReadTokens: v.cacheReadTokens, cacheWriteTokens: v.cacheWriteTokens, cost: v.cost, peak: v.peak, billingStatus: v.billingStatus, billingRuleVersion: v.billingRuleVersion, modelMultiplier: v.modelMultiplier, reasoningTokens: v.reasoningTokens, reasoningEffort: v.reasoningEffort, httpStatus: v.httpStatus, errorType: v.errorType === undefined ? undefined : ['rate_limit', 'authentication', 'server', 'timeout', 'network', 'unknown'].includes(v.errorType) ? v.errorType : 'unknown' }
+  const usage = v.serviceUsage
+  const serviceUsage = usage && Object.hasOwn(serviceUnits, usage.kind) && usage.source === 'observed'
+    && Array.isArray(usage.references) ? { kind: usage.kind, source: 'observed' as const,
+    references: usage.references.filter(id => typeof id === 'string' && /^[A-Za-z0-9_.:-]{1,96}$/.test(id)).slice(0, 3),
+    ...(typeof usage.quantity === 'number' && Number.isSafeInteger(usage.quantity) && usage.quantity >= 0 ? { quantity: usage.quantity } : {}) } : undefined
+  const requestedServices = Array.isArray(v.requestedServices) ? [...new Set(v.requestedServices.filter(name => ['web_search','web_fetch'].includes(name)))] : []
+  const errorType = v.errorType ?? (serviceUsage && v.status === 'error' ? classifyFailure('', v.httpStatus) : undefined)
+  return { ...(serviceUsage ? { serviceUsage } : {}), ...(requestedServices?.length ? { requestedServices } : {}), id: v.id, sessionId: v.sessionId, sourceEventSeq: v.sourceEventSeq, timestamp: v.timestamp, provider: v.provider, model: v.model, status: v.status, startedAt: v.startedAt, endedAt: v.endedAt, firstMs: v.firstMs, totalMs: v.totalMs, inputTokens: v.inputTokens, outputTokens: v.outputTokens, cacheReadTokens: v.cacheReadTokens, cacheWriteTokens: v.cacheWriteTokens, cost: v.cost, peak: v.peak, billingStatus: v.billingStatus, billingRuleVersion: v.billingRuleVersion, modelMultiplier: v.modelMultiplier, reasoningTokens: v.reasoningTokens, reasoningEffort: v.reasoningEffort, httpStatus: v.httpStatus, errorType: errorType === undefined ? undefined : ['rate_limit', 'authentication', 'server', 'timeout', 'network', 'unknown'].includes(errorType) ? errorType : 'unknown' }
 }
-export function classifyFailure(code: string, status?: number): string { if (status === 429) return 'rate_limit'; if (status === 401 || status === 403) return 'authentication'; if (status !== undefined && status >= 500) return 'server'; if (/timeout/i.test(code)) return 'timeout'; if (/connect|network/i.test(code)) return 'network'; return 'unknown' }
 export function attachDetails(ctx: Context, store: DetailStore, _table: PricingTable) {
   const active = new WeakMap<Session, { at: number; turn: number; step: number; provider?: string; model?: string; reasoningEffort?: string }>()
   const remember = (s: Session, title?: string) => store.remember({ id: s.id, title: title ?? store.sessions.get(s.id)?.title ?? s.id, project: s.header.cwd ?? '', child: s.header.origin === 'subagent', parent: s.header.origin === 'subagent' ? s.header.parentSession : undefined })
@@ -122,8 +161,22 @@ export function attachDetails(ctx: Context, store: DetailStore, _table: PricingT
       active.set(agent.session, { at: Date.now(), turn: frame.turn, step: frame.step, ...config === undefined ? {} : { provider: config.provider, model: config.model, ...config.reasoningEffort === undefined ? {} : { reasoningEffort: config.reasoningEffort } } })
     } else if (frame.type === 'end') active.delete(agent.session)
   })
+  const calls = new WeakMap<Session, Map<string,string>>()
   ctx.on('session/event', (s, event) => {
     if (event.seq < s.firstLiveSeq) return
+    if (event.type === 'tool/result') {
+      const data = event.data
+      const key = data.turn + ':' + data.step + ':' + data.message.toolCallId
+      const parent = calls.get(s)?.get(key)
+      if (!parent || data.message.isError || !data.meta || typeof data.meta !== 'object' || Array.isArray(data.meta)) return
+      const meta = data.meta as Record<string,unknown>
+      const ids = [meta.request_id, meta.id, meta['x-ds-trace-id']].filter((id): id is string => typeof id === 'string' && /^[A-Za-z0-9_.:-]{1,96}$/.test(id))
+      if (ids.length) for (const row of store.serviceAttempts.values()) {
+        if (row.serviceUsage?.references.some(id => ids.includes(id))) store.linkService(row.id,parent)
+      }
+      calls.get(s)?.delete(key)
+      return
+    }
     if (event.type === 'session/title') { remember(s, event.data.title.slice(0, 300)); return }
     if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return
     remember(s)
@@ -137,7 +190,17 @@ export function attachDetails(ctx: Context, store: DetailStore, _table: PricingT
     const usage = event.type === 'assistant/message' ? event.data.usage : lastAssistantStreamChunk(stream, 'usage')?.usage
     // Fees come exclusively from the frozen ledger when queries merge these rows.
     const startedAt = live?.at, endedAt = startedAt === undefined ? undefined : Date.now(), first = assistantStreamFirstTokenTime(stream)
-    store.add({ id: `${s.id}:${event.seq}`, sessionId: s.id, sourceEventSeq: event.seq, timestamp: event.time, provider: source.provider, model: source.model, status: finish?.kind === 'aborted' || (event.type === 'assistant/message' && event.data.interrupted) ? 'cancelled' : event.type === 'assistant/attempt' || finish?.kind === 'error' ? 'error' : 'success', startedAt, endedAt, firstMs: startedAt !== undefined && first !== undefined && first >= startedAt ? first - startedAt : undefined, totalMs: startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt ? endedAt - startedAt : undefined, reasoningEffort: live?.provider === source.provider && live.model === source.model ? live.reasoningEffort : undefined, reasoningTokens: usage?.reasoningTokens, cacheWriteTokens: usage?.cacheWriteTokens, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, cacheReadTokens: usage ? usage.cacheReadTokens ?? 0 : undefined, errorType: failure ? classifyFailure(failure.code, failure.status) : undefined, httpStatus: failure?.status })
+    if (event.type === 'assistant/message') {
+      for (const block of event.data.message.content ?? []) if (block.type === 'tool-call') {
+        const owners = calls.get(s) ?? new Map<string,string>()
+        calls.set(s, owners)
+        if (owners.size >= 256) owners.delete(owners.keys().next().value!)
+        owners.set(event.data.turn + ':' + event.data.step + ':' + block.id, s.id + ':' + event.seq)
+      }
+    }
+    const requestedServices = event.type === 'assistant/message' ? [...new Set((event.data.message.content ?? [])
+      .flatMap(block => block.type === 'tool-call' && ['web_search','web_fetch'].includes(block.name) ? [block.name] : []))] : []
+    store.add({ requestedServices, id: `${s.id}:${event.seq}`, sessionId: s.id, sourceEventSeq: event.seq, timestamp: event.time, provider: source.provider, model: source.model, status: finish?.kind === 'aborted' || (event.type === 'assistant/message' && event.data.interrupted) ? 'cancelled' : event.type === 'assistant/attempt' || finish?.kind === 'error' ? 'error' : 'success', startedAt, endedAt, firstMs: startedAt !== undefined && first !== undefined && first >= startedAt ? first - startedAt : undefined, totalMs: startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt ? endedAt - startedAt : undefined, reasoningEffort: live?.provider === source.provider && live.model === source.model ? live.reasoningEffort : undefined, reasoningTokens: usage?.reasoningTokens, cacheWriteTokens: usage?.cacheWriteTokens, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, cacheReadTokens: usage ? usage.cacheReadTokens ?? 0 : undefined, errorType: failure ? classifyFailure(failure.code, failure.status) : undefined, httpStatus: failure?.status })
   })
 }
 /** Register the details endpoint for the lifetime of the web plugin. */

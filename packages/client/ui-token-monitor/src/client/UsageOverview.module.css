@@ -21,3 +21,12 @@
 .overview[data-compact="true"] .scope { justify-content: center; text-align: center; }
 .overview[data-compact="true"] .card { min-height: 64px; }
 .overview[data-compact="true"] .card > strong { font-size: 19px; }
+
+.bill { display: grid; gap: 8px; min-width: 0; color: inherit; }
+.bill p, .bill ul { margin: 0; }
+.bill form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); align-items: end; }
+.bill label { display: grid; gap: 3px; min-width: 0; }
+.bill input, .bill select, .bill button { box-sizing: border-box; min-width: 0; max-width: 100%; padding: 5px 8px; font: inherit; color: inherit; background: var(--dsw-alias-detail-card); border: 1px solid var(--dsw-alias-detail-border); border-radius: 6px; }
+.bill button { cursor: pointer; justify-self: start; }
+.bill ul { padding: 0; max-height: 200px; overflow: auto; }
+.bill li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 5px; border-top: 1px solid var(--dsw-alias-detail-border); overflow-wrap: anywhere; }
