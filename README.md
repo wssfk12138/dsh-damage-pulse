@@ -17,7 +17,7 @@
 [安装](#安装) · [功能介绍](#功能介绍) · [常见问题](#常见问题) · [高级配置与接口](docs/REFERENCE.zh-CN.md) · [更新记录](https://github.com/wssfk12138/dsh-damage-pulse/releases)
 
 <a id="model-sponsor"></a>
-感谢模型赞助商 [Fastai](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse) 支持开发。[赞助说明](#sponsor)
+> **赞助商**：[FastAI](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse) 是本项目的模型赞助商。如果你需要接入 DeepSeek、GLM、Kimi、GPT、Claude 等模型，可以了解其模型中转服务；注册即送 3 美元体验金。通过此链接注册或充值，作者会获得返利，用于继续维护本项目。[查看赞助说明 ↓](#sponsor)
 
 ## 安装
 
@@ -162,7 +162,9 @@ dsh plugin --profile desktop add dsh-damage-pulse
 <a id="sponsor"></a>
 ### 模型赞助商
 
-[Fastai](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse) 支持本项目开发，提供多家模型服务。链接含邀请标记，符合条件的充值会为作者提供返利和 Token，用于持续维护。**GPT 分组不能保证不降智，建议优先考虑其他分组。** 插件安装和全部功能均不依赖中转服务或充值。
+如果你正在寻找稳定、实惠的 AI 模型中转服务，可以看看 [FastAI](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse)。它支持 DeepSeek、GLM、Kimi、GPT、Claude 等模型，也提供图片与视频生成能力；国模分组采用大厂自部署模型，注册即送 3 美元体验金。
+
+通过上方链接注册或充值，作者会获得返利，用于继续维护本项目。
 
 <p><img src="assets/fastaitoken-account-usage.png" alt="Fastai 账户使用记录" width="100%"></p>
 

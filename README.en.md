@@ -158,7 +158,9 @@ Join the discussion on [LINUX DO](https://linux.do/t/topic/2773449). Thanks to c
 <a id="sponsors"></a>
 ### Model sponsor
 
-[Fastai](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse) supports model access during development. The affiliate link provides credits and tokens from qualifying purchases to support maintenance. GPT routing is not guaranteed to avoid model degradation; other model groups may be preferable. Installation and all plugin features work independently of any relay or top-up service.
+[FastAI](https://www.fastaitoken.com/register?aff=BF9KNKFHX725&promo=WSSFK&utm=dsh-damage-pulse) provides an AI model gateway with models including DeepSeek, GLM, Kimi, GPT, and Claude, plus image and video generation. The provider describes its Chinese-model groups as self-hosted deployments and advertises US$3 in trial credit on registration.
+
+The author receives referral compensation when you register or purchase through the links above. This supports project maintenance.
 
 ### Support development with WeChat
 
