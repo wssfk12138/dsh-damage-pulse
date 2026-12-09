@@ -17,6 +17,8 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 ## Installation
 
+**4.3.14** adds compatibility with DeepSeek Harness Desktop `0.2.3-alpha.4`. [Release notes](docs/releases/v4.3.14.md)
+
 **4.3.13** shows each error category and HTTP status directly in the failed requests table. [Release notes](docs/releases/v4.3.13.md)
 
 **4.3.12** leaves missing token counts blank and displays service quantities beside the service name. [Release notes](docs/releases/v4.3.12.md)
