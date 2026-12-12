@@ -21,6 +21,8 @@
 
 ## 安装
 
+**4.3.15** 新增 DeepSeek Harness 桌面版 `0.3.0-alpha.1` 兼容。[版本说明](docs/releases/v4.3.15.md)
+
 **4.3.14** 新增 DeepSeek Harness 桌面版 `0.2.3-alpha.4` 兼容。[版本说明](docs/releases/v4.3.14.md)
 
 **4.3.13** 直接显示错误类别与 HTTP 状态码。[版本说明](docs/releases/v4.3.13.md)
