@@ -2,8 +2,11 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { execFileSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 
 interface Manifest {
+  engines: { dsh: string; node: string }
   peerDependencies: Record<string, string>
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
@@ -75,45 +78,115 @@ test("legacy client runtime stays development-only", () => {
   assert.ok(manifest.devDependencies?.["@deepseek-ai/dsh-client-runtime"], "legacy registry regression needs a pinned devDependency")
 })
 
-test("dsh-tools is declared as a peer and pinned for development builds", () => {
-  assert.equal(manifest.peerDependencies["@deepseek-ai/dsh-tools"], "^0.1.0-rc.5 || ^0.1.1-rc.2 || ^0.1.2-alpha.1 || ^0.1.3-alpha.1 || ^0.1.5-alpha.1 || ^0.1.6-alpha.1 || ^0.1.7-rc.2 || 0.2.0-rc.2 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.2-ce7073d-dirty || 0.2.2-alpha.3 || 0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3 || 0.2.3-alpha.4 || 0.3.0-alpha.1")
-  assert.ok(manifest.devDependencies?.["@deepseek-ai/dsh-tools"], "dsh-tools devDependency must be pinned")
+const { satisfies, valid } = createRequire(import.meta.url)("semver") as {
+  satisfies: (version: string, range: string, options?: { includePrerelease: boolean }) => boolean
+  valid: (version: string) => string | null
+}
+const { supportedVersions, generateCompatibility, checkCompatibility } =
+  createRequire(import.meta.url)("../scripts/dsh-compatibility.mjs") as {
+    supportedVersions: string[]
+    generateCompatibility: (manifest: Manifest, versions?: string[]) => Manifest
+    checkCompatibility: (manifest: Manifest) => void
+  }
+
+const prefix = "@deepseek-ai/dsh-"
+// Frozen regression cases from the first 4.3.16 package, not the release input.
+const historical = [
+  "0.2.0-rc.2",
+  "0.2.1-rc.1", "0.2.1-rc.2", "0.2.1-rc.3", "0.2.1-rc.4", "0.2.1-rc.5",
+  "0.2.2-alpha.2", "0.2.2-alpha.2-ce7073d-dirty", "0.2.2-alpha.3",
+  "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.2.2-rc.4", "0.2.2-rc.5",
+  "0.2.3-alpha.1", "0.2.3-alpha.2", "0.2.3-alpha.3", "0.2.3-alpha.4",
+  "0.3.0-alpha.1", "0.3.0-rc.1",
+]
+const fallback = ["home-paths", "llm", "session", "tools"].map(name => prefix + name)
+const short = [...fallback, prefix + "atomic-write"]
+const dshPeers = (p: Manifest) => Object.entries(p.peerDependencies).filter(([name]) => name.startsWith(prefix))
+const hostMatch = (v: string, range: string) => satisfies(v, range, { includePrerelease: true })
+
+test("direct compatibility checks run even on Node versions without import.meta.main", () => {
+  const script = fileURLToPath(new URL("../scripts/dsh-compatibility.mjs", import.meta.url))
+  const output = execFileSync(process.execPath, [script, "--check"], { encoding: "utf8", windowsHide: true })
+  assert.equal(output.trim(), "DSH compatibility declarations verified")
 })
 
-test("current peers preserve the established 0.2 releases", () => {
-  for (const [name, range] of Object.entries(manifest.peerDependencies)) {
-    if (!name.startsWith("@deepseek-ai/dsh-")) continue
-    assert.ok(range.split(/\s*\|\|\s*/).includes("0.2.0-rc.2"), name)
-    assert.ok(range.split(/\s*\|\|\s*/).includes("0.2.2-alpha.2"), name)
-    assert.ok(range.split(/\s*\|\|\s*/).includes("0.2.2-alpha.2-ce7073d-dirty"), name)
-    assert.ok(range.split(/\s*\|\|\s*/).includes("0.2.2-alpha.3"), name)
+test("generated ranges retain the shipped versions and actual dependencies", () => {
+  checkCompatibility(manifest)
+  assert.equal(dshPeers(manifest).length, 15)
+  assert.equal(manifest.devDependencies?.[prefix + "tools"], "0.1.7-alpha.2")
+  assert.ok(manifest.engines.node)
+  for (const name of short) assert.ok(manifest.peerDependencies[name].length <= 256, name)
+  for (const v of historical) assert.ok(supportedVersions.includes(v), v)
+  for (const [name, range] of dshPeers(manifest)) {
     assert.ok(!range.includes("^0.2"), name)
+    assert.ok(!manifest.dependencies?.[name], name)
+    for (const v of supportedVersions) {
+      assert.ok(satisfies(v, range) && hostMatch(v, range), name + " must accept " + v)
+    }
   }
 })
 
-test("recent host versions are pinned exactly", () => {
-  const { satisfies } = createRequire(import.meta.url)("semver") as {
-    satisfies: (version: string, range: string, options?: { includePrerelease?: boolean }) => boolean
-  }
-  const accepted = ["0.2.2-alpha.2", "0.2.2-alpha.2-ce7073d-dirty", "0.2.2-alpha.3", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.2.2-rc.4", "0.2.2-rc.5", "0.2.3-alpha.1", "0.2.3-alpha.2", "0.2.3-alpha.3", "0.2.3-alpha.4", "0.3.0-alpha.1", "0.2.1-rc.1", "0.2.1-rc.2", "0.2.1-rc.3", "0.2.1-rc.4", "0.2.1-rc.5"]
-  const rejected = ["0.2.2-alpha.4", "0.2.2-alpha.999", "0.2.2-beta.1", "0.2.2-preview.1", "0.2.2-alpha.2-ce7073d", "0.2.2-alpha.2-x", "0.2.2-rc.5-local", "0.2.2-rc.6", "0.2.2", "0.2.3-alpha.3-local", "0.2.3-alpha.4-local", "0.2.3-alpha.5", "0.2.3", "0.3.0", "0.3.0-alpha.1-local", "0.3.0-alpha.2", "0.3.0-beta.1", "0.2.0-alpha.1", "0.2.1-rc.6"]
-  const discoveryPeers = ["@deepseek-ai/dsh-atomic-write", "@deepseek-ai/dsh-home-paths"]
-  // Discovery ignores ranges over 256 characters. Each of the two short ranges
-  // keeps exact pins where the other uses a closed interval, so both checks
-  // together still reject intermediate RC builds from either series.
-  for (const version of [...rejected, "0.2.1-rc.2.1", "0.2.2-rc.2.1"]) {
-    assert.ok(discoveryPeers.some(name => !satisfies(version, manifest.peerDependencies[name], { includePrerelease: true })), version)
-  }
-  for (const [name, range] of Object.entries(manifest.peerDependencies)) {
-    if (!name.startsWith("@deepseek-ai/dsh-")) continue
-    for (const version of accepted) {
-      assert.equal(satisfies(version, range, { includePrerelease: true }), true, `${name} must accept ${version}: ${range}`)
+function checkDecisions(p: Manifest, pins: string[]) {
+  const peers = dshPeers(p)
+  // dshmarket filters each field independently before applying engine priority.
+  const visible = peers.filter(([, r]) => r.trim().length <= 256)
+  const seed = visible.filter(([name]) => fallback.includes(name))
+  assert.deepEqual(seed.map(([name]) => name).sort(), [...fallback].sort())
+  const rejected = [
+    "0.2.0-alpha.1", "0.2.1-rc.2.1", "0.2.1-rc.6", "0.2.2-alpha.4", "0.2.2-alpha.999",
+    "0.2.2-beta.1", "0.2.2-preview.1", "0.2.2-alpha.2-ce7073d", "0.2.2-alpha.2-x",
+    "0.2.2-rc.2.1", "0.2.2-rc.5-local", "0.2.2-rc.6", "0.2.2", "0.2.3-alpha.5",
+    "0.2.3", "0.3.0", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.2", "0.4.0",
+  ]
+  const adjacent = pins.flatMap(v => [v + ".0", v + ".1", v + "-local", v + "-dirty"]).filter(v => valid(v))
+  for (const v of new Set([...pins, ...rejected, ...adjacent])) {
+    const expected = pins.includes(v)
+    assert.equal(hostMatch(v, p.engines.dsh), expected, "engine " + v)
+    for (const [name, range] of peers) {
+      if (!short.includes(name)) assert.equal(hostMatch(v, range), expected, name + " " + v)
     }
-    if (discoveryPeers.includes(name)) continue
-    for (const version of [...rejected, "0.2.1-rc.2.1", "0.2.2-rc.2.1"]) {
-      assert.equal(satisfies(version, range, { includePrerelease: true }), false, `${name} must not claim ${version}: ${range}`)
+    for (const inventory of [peers, visible, seed]) {
+      assert.equal(inventory.every(([, range]) => hostMatch(v, range)), expected, "host/market " + v)
+      assert.equal(inventory.every(([, range]) => satisfies(v, range)), expected, "npm " + v)
     }
   }
+}
+
+test("new engines, legacy peers and both market inventories admit only the selected pins", () => {
+  checkDecisions(manifest, supportedVersions)
+  for (const minor of [0, 1, 2, 3, 4, 5, 6, 7, 8, 99]) {
+    for (const suffix of ["", "-alpha.1", "-rc.1", "-rc.5", "-rc.8"]) {
+      const v = "0.1." + minor + suffix
+      const expected = hostMatch(v, "^0.1.0-rc.5")
+      assert.equal(hostMatch(v, manifest.engines.dsh), expected, v)
+      for (const [name, range] of dshPeers(manifest)) assert.equal(hostMatch(v, range), expected, name + " " + v)
+    }
+  }
+})
+
+test("generation is deterministic and admits a newly tested RC and stable release without losing prereleases", () => {
+  assert.deepEqual(generateCompatibility(manifest, [...supportedVersions].reverse()), manifest)
+  const trial = [...historical, "0.3.0-rc.2", "0.3.0", "0.3.1-alpha.1", "0.3.1-rc.1"]
+  const updated = generateCompatibility(manifest, trial)
+  checkDecisions(updated, trial)
+  assert.deepEqual(updated.dependencies, manifest.dependencies)
+  assert.deepEqual(updated.devDependencies, manifest.devDependencies)
+  assert.equal(updated.engines.node, manifest.engines.node)
+})
+
+test("stale, missing, malformed and oversized declarations fail before packing", () => {
+  const changed = structuredClone(manifest)
+  changed.engines.dsh = "*"
+  assert.throws(() => checkCompatibility(changed), /Stale/)
+  changed.engines.dsh = manifest.engines.dsh
+  changed.peerDependencies[fallback[0]] = "*"
+  assert.throws(() => checkCompatibility(changed), /Stale/)
+  delete changed.peerDependencies[fallback[0]]
+  assert.throws(() => checkCompatibility(changed), /Missing discovery peer/)
+  assert.throws(() => generateCompatibility(manifest, [...historical, historical[0]]), /unique/)
+  assert.throws(() => generateCompatibility(manifest, [...historical, "^0.3.0"]))
+  const oversized = Array.from({ length: 24 }, (_, i) => "0.5.0-preview.with.a.long.identifier." + i)
+  assert.throws(() => generateCompatibility(manifest, oversized), /256/)
 })
 
 test("the reported local build is pinned exactly instead of widening the alpha range", () => {
@@ -127,7 +200,7 @@ test("the reported local build is pinned exactly instead of widening the alpha r
   assert.equal(satisfies("0.2.2-rc.1", "0.2.2-rc.1", { includePrerelease: true }), true)
 })
 
-test("allows the Cordis and Schemastery prereleases used by supported desktop hosts", () => {
+test("allows the Cordis and Schemastery versions used by supported desktop hosts", () => {
   const { satisfies } = createRequire(import.meta.url)("semver") as {
     satisfies: (version: string, range: string) => boolean
   }
@@ -138,10 +211,12 @@ test("allows the Cordis and Schemastery prereleases used by supported desktop ho
   assert.equal(satisfies("4.2.0-alpha.3", range), true)
   assert.equal(satisfies("4.2.0-alpha.4", range), true)
   assert.equal(satisfies("4.2.0-alpha.5", range), false)
+  assert.equal(satisfies("4.2.0", range), true)
 
   const schemaRange = manifest.peerDependencies["@deepseek-ai/schemastery"]
   assert.equal(satisfies("3.18.4", schemaRange), true)
   assert.equal(satisfies("3.20.0-alpha.3", schemaRange), true)
   assert.equal(satisfies("3.20.0-alpha.4", schemaRange), true)
   assert.equal(satisfies("3.20.0-alpha.5", schemaRange), false)
+  assert.equal(satisfies("3.20.0", schemaRange), true)
 })

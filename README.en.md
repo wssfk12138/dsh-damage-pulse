@@ -17,6 +17,8 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 ## Installation
 
+**4.3.16** fixes an issue where DeepSeek Harness Desktop `0.3.0-rc.1` skipped the plugin at startup. [Release notes](docs/releases/v4.3.16.md)
+
 **4.3.15** adds compatibility with DeepSeek Harness Desktop `0.3.0-alpha.1`. [Release notes](docs/releases/v4.3.15.md)
 
 **4.3.14** adds compatibility with DeepSeek Harness Desktop `0.2.3-alpha.4`. [Release notes](docs/releases/v4.3.14.md)
