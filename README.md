@@ -21,6 +21,8 @@
 
 ## 安装
 
+**4.3.18** 修复 DeepSeek Harness 桌面版 `0.3.0-rc.2` 和 `0.3.0-rc.3` 启动时跳过插件的问题。[版本说明](docs/releases/v4.3.18.md)
+
 **4.3.16** 修复 DeepSeek Harness 桌面版 `0.3.0-rc.1` 启动时跳过插件的问题。[版本说明](docs/releases/v4.3.16.md)
 
 **4.3.15** 新增 DeepSeek Harness 桌面版 `0.3.0-alpha.1` 兼容。[版本说明](docs/releases/v4.3.15.md)

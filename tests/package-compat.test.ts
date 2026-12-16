@@ -126,6 +126,41 @@ test("generated ranges retain the shipped versions and actual dependencies", () 
   }
 })
 
+const releasedRCs = ["0.3.0-rc.2", "0.3.0-rc.3"]
+const unsupportedNextRc = "0.3.0-rc.4"
+const releasedPins = [...historical, ...releasedRCs]
+
+test("released manifest supports rc.2 and rc.3 across engines, all 15 DSH peers, and both market inventories while rejecting rc.4", () => {
+  const peers = dshPeers(manifest)
+  assert.equal(peers.length, 15)
+  const visible = peers.filter(([, range]) => range.trim().length <= 256)
+  const seed = visible.filter(([name]) => fallback.includes(name))
+  assert.deepEqual(visible.map(([name]) => name).sort(), [...short].sort(), "dshmarket must discover the five short declarations")
+  assert.deepEqual(seed.map(([name]) => name).sort(), [...fallback].sort(), "dshmarket fallback must include all four built-in peers")
+  for (const v of releasedPins) {
+    assert.equal(hostMatch(v, manifest.engines.dsh), true, "engines.dsh must admit " + v + " for the host")
+    assert.equal(satisfies(v, manifest.engines.dsh), true, "engines.dsh must admit " + v + " for npm")
+    for (const [name, range] of peers) {
+      assert.equal(hostMatch(v, range), true, name + " must admit " + v + " for the host")
+      assert.equal(satisfies(v, range), true, name + " must admit " + v + " for npm")
+    }
+    for (const inventory of [peers, visible, seed]) {
+      assert.equal(inventory.every(([, range]) => hostMatch(v, range)), true, "market inventory must admit " + v)
+      assert.equal(inventory.every(([, range]) => satisfies(v, range)), true, "npm inventory must admit " + v)
+    }
+  }
+  assert.equal(hostMatch(unsupportedNextRc, manifest.engines.dsh), false, "engines.dsh must reject rc.4")
+  assert.equal(satisfies(unsupportedNextRc, manifest.engines.dsh), false, "npm engines must reject rc.4")
+  for (const [name, range] of peers) {
+    assert.equal(hostMatch(unsupportedNextRc, range), false, name + " must reject rc.4 for the host")
+    assert.equal(satisfies(unsupportedNextRc, range), false, name + " must reject rc.4 for npm")
+  }
+  for (const inventory of [peers, visible, seed]) {
+    assert.equal(inventory.every(([, range]) => hostMatch(unsupportedNextRc, range)), false, "market inventory must reject rc.4")
+    assert.equal(inventory.every(([, range]) => satisfies(unsupportedNextRc, range)), false, "npm inventory must reject rc.4")
+  }
+})
+
 function checkDecisions(p: Manifest, pins: string[]) {
   const peers = dshPeers(p)
   // dshmarket filters each field independently before applying engine priority.
@@ -136,7 +171,7 @@ function checkDecisions(p: Manifest, pins: string[]) {
     "0.2.0-alpha.1", "0.2.1-rc.2.1", "0.2.1-rc.6", "0.2.2-alpha.4", "0.2.2-alpha.999",
     "0.2.2-beta.1", "0.2.2-preview.1", "0.2.2-alpha.2-ce7073d", "0.2.2-alpha.2-x",
     "0.2.2-rc.2.1", "0.2.2-rc.5-local", "0.2.2-rc.6", "0.2.2", "0.2.3-alpha.5",
-    "0.2.3", "0.3.0", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.2", "0.4.0",
+    "0.2.3", "0.3.0", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.4", "0.4.0",
   ]
   const adjacent = pins.flatMap(v => [v + ".0", v + ".1", v + "-local", v + "-dirty"]).filter(v => valid(v))
   for (const v of new Set([...pins, ...rejected, ...adjacent])) {
@@ -166,7 +201,7 @@ test("new engines, legacy peers and both market inventories admit only the selec
 
 test("generation is deterministic and admits a newly tested RC and stable release without losing prereleases", () => {
   assert.deepEqual(generateCompatibility(manifest, [...supportedVersions].reverse()), manifest)
-  const trial = [...historical, "0.3.0-rc.2", "0.3.0", "0.3.1-alpha.1", "0.3.1-rc.1"]
+  const trial = [...releasedPins, "0.3.0-rc.4", "0.3.0", "0.3.1-alpha.1", "0.3.1-rc.1"]
   const updated = generateCompatibility(manifest, trial)
   checkDecisions(updated, trial)
   assert.deepEqual(updated.dependencies, manifest.dependencies)
