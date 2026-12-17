@@ -1,5 +1,5 @@
 /**
- * After testing a new desktop version, add its exact version here, then run
+ * Keep established pins separate from future versions allowed to load. Run
  * pnpm compat:write. Packaging checks the generated declarations without
  * rewriting package.json (the packer may already have read the manifest).
  */
@@ -11,14 +11,25 @@ const legacy = [
   '^0.1.5-alpha.1', '^0.1.6-alpha.1', '^0.1.7-rc.2',
 ]
 
-export const supportedVersions = [
+export const knownVersions = [
   '0.2.0-rc.2',
   '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5',
   '0.2.2-alpha.2', '0.2.2-alpha.2-ce7073d-dirty', '0.2.2-alpha.3',
   '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5',
   '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4',
-  '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3',
+  '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4',
 ]
+
+// Exact reservations. A new host passing verification does not extend the
+// window. Each prerelease and stable build can be excluded independently.
+export const reservedVersions = [
+  ...[5, 6, 7, 8, 9, 10, 11, 12].map(n => '0.3.0-rc.' + n),
+  '0.3.0',
+  ...[1, 2, 3, 4, 5].map(n => '0.3.1-alpha.' + n),
+  ...[1, 2, 3, 4, 5].map(n => '0.3.1-rc.' + n),
+  '0.3.1',
+]
+export const supportedVersions = [...knownVersions, ...reservedVersions]
 
 const prefix = '@deepseek-ai/dsh-'
 // These real peers are in both the desktop inventory and dshmarket's
@@ -26,6 +37,10 @@ const prefix = '@deepseek-ai/dsh-'
 const anchors = ['home-paths', 'llm', 'session', 'tools']
 const limit = 256
 const join = parts => parts.join('||')
+// Under DSH's includePrerelease all 0.1 arms are subsets of the first.
+// npm already requires the shorter home-paths range in both inventories.
+// Retain the explicit session wire pin and the tools client legs.
+const legacyByAnchor = [legacy[0], legacy[0], join(legacy.slice(0, 2)), join(legacy)]
 
 // Shortest cover of a consecutive block, permitting gaps ONLY outside the
 // exact block assigned to this peer. npm's default prerelease rules differ
@@ -73,10 +88,9 @@ function discoveryRanges(pins) {
       }
       return
     }
-    // The two filesystem peers have always used a shorter 0.1 declaration.
-    // Give the longest suffix to home-paths to minimize the longest range.
+    // Match the longest pin lists to the shortest legacy prefixes.
     const suffixes = [...ranges, block(start, pins.length)].sort((a, b) => b.length - a.length)
-    const values = suffixes.map((s, i) => join([i === 0 ? legacy[0] : join(legacy), s]))
+    const values = suffixes.map((s, i) => join([legacyByAnchor[i], s]))
     const max = Math.max(...values.map(r => r.length))
     const total = values.reduce((n, r) => n + r.length, 0)
     if (!best || max < best.max || (max === best.max && total < best.total)) {
@@ -85,7 +99,7 @@ function discoveryRanges(pins) {
   }
   partition(0, [])
   if (!best || best.max > limit) {
-    throw new Error('Cannot encode the tested versions in four dshmarket ranges of at most 256 characters. Review compatibility before packing.')
+    throw new Error('Cannot encode the allowed versions in four dshmarket ranges of at most 256 characters. Review compatibility before packing.')
   }
   const short = new Map(anchors.map((name, i) => [prefix + name, best.values[i]]))
   short.set(prefix + 'atomic-write', best.atomic)

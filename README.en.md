@@ -17,6 +17,8 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 ## Installation
 
+**4.3.22** has been tested on DeepSeek Harness Desktop `0.3.0-rc.4`. It adds light and dark glass themes, searchable pricing templates, and separate CNY and USD totals. Install the full package and restart the desktop app. [Release notes and compatibility](docs/releases/v4.3.22.md)
+
 **4.3.18** fixes an issue where DeepSeek Harness Desktop `0.3.0-rc.2` and `0.3.0-rc.3` skipped the plugin at startup. [Release notes](docs/releases/v4.3.18.md)
 
 **4.3.16** fixes an issue where DeepSeek Harness Desktop `0.3.0-rc.1` skipped the plugin at startup. [Release notes](docs/releases/v4.3.16.md)
@@ -112,6 +114,8 @@ The cost popover is expanded for readability; the normal interface scrolls withi
 ### Pricing and provider balances
 
 Billing eligibility depends on **provider + model**. Unknown models never fall back to Flash rates. Input, cache, and output are billed separately without counting reasoning tokens twice. The persistent local ledger survives restarts and prevents duplicate charges from event replay.
+
+Right-click the balance card, open the pricing rules, and select a provider and model to search, preview, and apply a template. Existing custom rates are preserved. CNY and USD totals stay separate without conversion. Only CNY charges count toward the CNY budget.
 
 Edit fixed or peak/off-peak prices, tiers, and multipliers, or configure provider scripts that return a balance, custom text, or quota windows. DeepSeek’s default peak hours are 09:00–12:00 and 14:00–18:00 Beijing time on weekdays; weekends, including adjusted workdays, and public holidays are off-peak all day. Built-in prices are segmented by effective date; consult [official pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing) and the loaded rules for actual rates.
 

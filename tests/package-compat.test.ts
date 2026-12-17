@@ -82,8 +82,10 @@ const { satisfies, valid } = createRequire(import.meta.url)("semver") as {
   satisfies: (version: string, range: string, options?: { includePrerelease: boolean }) => boolean
   valid: (version: string) => string | null
 }
-const { supportedVersions, generateCompatibility, checkCompatibility } =
+const { knownVersions, reservedVersions, supportedVersions, generateCompatibility, checkCompatibility } =
   createRequire(import.meta.url)("../scripts/dsh-compatibility.mjs") as {
+    knownVersions: string[]
+    reservedVersions: string[]
     supportedVersions: string[]
     generateCompatibility: (manifest: Manifest, versions?: string[]) => Manifest
     checkCompatibility: (manifest: Manifest) => void
@@ -126,18 +128,27 @@ test("generated ranges retain the shipped versions and actual dependencies", () 
   }
 })
 
-const releasedRCs = ["0.3.0-rc.2", "0.3.0-rc.3"]
-const unsupportedNextRc = "0.3.0-rc.4"
+const releasedRCs = ["0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4"]
+// Independent of the generator so an accidental pin change fails prepack.
+const expectedReservations = [
+  "0.3.0-rc.5", "0.3.0-rc.6", "0.3.0-rc.7", "0.3.0-rc.8",
+  "0.3.0-rc.9", "0.3.0-rc.10", "0.3.0-rc.11", "0.3.0-rc.12", "0.3.0",
+  "0.3.1-alpha.1", "0.3.1-alpha.2", "0.3.1-alpha.3", "0.3.1-alpha.4", "0.3.1-alpha.5",
+  "0.3.1-rc.1", "0.3.1-rc.2", "0.3.1-rc.3", "0.3.1-rc.4", "0.3.1-rc.5", "0.3.1",
+]
 const releasedPins = [...historical, ...releasedRCs]
 
-test("released manifest supports rc.2 and rc.3 across engines, all 15 DSH peers, and both market inventories while rejecting rc.4", () => {
+test("the manifest admits established hosts and only the reserved builds of 0.3.0 and 0.3.1", () => {
+  assert.deepEqual(knownVersions, releasedPins)
+  assert.deepEqual(reservedVersions, expectedReservations)
+  assert.deepEqual(manifest.engines.dsh.split("||").filter(v => !v.startsWith("^")).sort(), [...releasedPins, ...expectedReservations].sort())
   const peers = dshPeers(manifest)
   assert.equal(peers.length, 15)
   const visible = peers.filter(([, range]) => range.trim().length <= 256)
   const seed = visible.filter(([name]) => fallback.includes(name))
   assert.deepEqual(visible.map(([name]) => name).sort(), [...short].sort(), "dshmarket must discover the five short declarations")
   assert.deepEqual(seed.map(([name]) => name).sort(), [...fallback].sort(), "dshmarket fallback must include all four built-in peers")
-  for (const v of releasedPins) {
+  for (const v of [...releasedPins, ...expectedReservations]) {
     assert.equal(hostMatch(v, manifest.engines.dsh), true, "engines.dsh must admit " + v + " for the host")
     assert.equal(satisfies(v, manifest.engines.dsh), true, "engines.dsh must admit " + v + " for npm")
     for (const [name, range] of peers) {
@@ -149,15 +160,15 @@ test("released manifest supports rc.2 and rc.3 across engines, all 15 DSH peers,
       assert.equal(inventory.every(([, range]) => satisfies(v, range)), true, "npm inventory must admit " + v)
     }
   }
-  assert.equal(hostMatch(unsupportedNextRc, manifest.engines.dsh), false, "engines.dsh must reject rc.4")
-  assert.equal(satisfies(unsupportedNextRc, manifest.engines.dsh), false, "npm engines must reject rc.4")
-  for (const [name, range] of peers) {
-    assert.equal(hostMatch(unsupportedNextRc, range), false, name + " must reject rc.4 for the host")
-    assert.equal(satisfies(unsupportedNextRc, range), false, name + " must reject rc.4 for npm")
-  }
-  for (const inventory of [peers, visible, seed]) {
-    assert.equal(inventory.every(([, range]) => hostMatch(unsupportedNextRc, range)), false, "market inventory must reject rc.4")
-    assert.equal(inventory.every(([, range]) => satisfies(unsupportedNextRc, range)), false, "npm inventory must reject rc.4")
+  // Short peers are intersected. A single peer can span a gap that
+  // another peer explicitly excludes.
+  for (const v of ["0.3.0-rc.13", "0.3.1-alpha.6", "0.3.1-rc.6", "0.3.2", "0.4.0-alpha.1"]) {
+    for (const match of [hostMatch, satisfies]) {
+      assert.equal(match(v, manifest.engines.dsh), false, "engine " + v)
+      for (const inventory of [peers, visible, seed]) {
+        assert.equal(inventory.every(([, range]) => match(v, range)), false, "inventory " + v)
+      }
+    }
   }
 })
 
@@ -171,12 +182,15 @@ function checkDecisions(p: Manifest, pins: string[]) {
     "0.2.0-alpha.1", "0.2.1-rc.2.1", "0.2.1-rc.6", "0.2.2-alpha.4", "0.2.2-alpha.999",
     "0.2.2-beta.1", "0.2.2-preview.1", "0.2.2-alpha.2-ce7073d", "0.2.2-alpha.2-x",
     "0.2.2-rc.2.1", "0.2.2-rc.5-local", "0.2.2-rc.6", "0.2.2", "0.2.3-alpha.5",
-    "0.2.3", "0.3.0", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.4", "0.4.0",
+    "0.2.3", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.0", "0.3.0-rc.13", "0.3.0-rc.99",
+    "0.3.0-zz.1", "0.3.1-alpha.0", "0.3.1-alpha.6", "0.3.1-beta.1", "0.3.1-rc.0", "0.3.1-rc.6",
+    "0.3.1-rc.11", "0.3.2-alpha.1", "0.3.2-rc.1", "0.3.2", "0.4.0-alpha.1", "0.4.0",
   ]
   const adjacent = pins.flatMap(v => [v + ".0", v + ".1", v + "-local", v + "-dirty"]).filter(v => valid(v))
   for (const v of new Set([...pins, ...rejected, ...adjacent])) {
     const expected = pins.includes(v)
     assert.equal(hostMatch(v, p.engines.dsh), expected, "engine " + v)
+    assert.equal(satisfies(v, p.engines.dsh), expected, "npm engine " + v)
     for (const [name, range] of peers) {
       if (!short.includes(name)) assert.equal(hostMatch(v, range), expected, name + " " + v)
     }
@@ -199,9 +213,29 @@ test("new engines, legacy peers and both market inventories admit only the selec
   }
 })
 
+test("build metadata keeps its base pin while local prerelease suffixes stay distinct", () => {
+  for (const pin of expectedReservations) {
+    for (const match of [hostMatch, satisfies]) {
+      assert.ok(match(pin + "+build.2", manifest.engines.dsh), pin)
+      assert.ok(dshPeers(manifest).every(([, range]) => match(pin + "+build.2", range)), pin)
+      assert.ok(!match(pin + "-local", manifest.engines.dsh), pin)
+    }
+  }
+})
+
+test("one incompatible RC can be removed without dropping later releases", () => {
+  const pins = [...releasedPins, ...expectedReservations.filter(v => v !== "0.3.0-rc.6")]
+  const updated = generateCompatibility(manifest, pins)
+  assert.equal(hostMatch("0.3.0-rc.6", updated.engines.dsh), false)
+  const seed = dshPeers(updated).filter(([name]) => fallback.includes(name))
+  assert.equal(seed.every(([, r]) => hostMatch("0.3.0-rc.6", r)), false)
+  assert.equal(seed.every(([, r]) => satisfies("0.3.0-rc.6", r)), false)
+  checkDecisions(updated, pins)
+})
+
 test("generation is deterministic and admits a newly tested RC and stable release without losing prereleases", () => {
   assert.deepEqual(generateCompatibility(manifest, [...supportedVersions].reverse()), manifest)
-  const trial = [...releasedPins, "0.3.0-rc.4", "0.3.0", "0.3.1-alpha.1", "0.3.1-rc.1"]
+  const trial = [...releasedPins, "0.3.0-rc.5", "0.3.0", "0.3.1-alpha.1", "0.3.1-rc.1", "0.3.1"]
   const updated = generateCompatibility(manifest, trial)
   checkDecisions(updated, trial)
   assert.deepEqual(updated.dependencies, manifest.dependencies)
