@@ -49,3 +49,14 @@
 .confirm pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dsw-alias-monitor-error); }
 .button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 540px) { .row { gap: 10px; padding: 12px 17px; border-radius: var(--dsw-radius-panel, var(--dsh-token-monitor-radius-panel)); } .status { gap: 7px; } .status strong { max-width: 66px; } .row p { margin-left: 0; } .row h2 { font-size: 14px; gap: 6px; } .updateActions { gap: 5px; grid-template-columns: 34px minmax(0,1fr) minmax(0,1fr) auto; } .qq { min-width: 74px; padding: 0 7px; } }
+
+.shell.shell, .confirm.confirm {
+  background: var(--tm-glass-pane); color: var(--dsw-alias-monitor-label);
+  backdrop-filter: var(--tm-glass-lens); box-shadow: var(--tm-glass-shadow);
+}
+.shell .head { backdrop-filter: var(--tm-glass-blur); }
+.shell .row, .shell .version { background: var(--tm-glass-card), var(--tm-glass-thin); box-shadow: var(--tm-glass-soft); }
+.shell .whole { background: var(--tm-glass-reading); }
+.confirm.confirm { background: var(--tm-glass-popup); max-height: calc(100dvh - 24px); overflow: auto; }
+.shell button, .confirm button { box-shadow: var(--tm-glass-soft); }
+.shell button:focus-visible, .confirm button:focus-visible { outline: 2px solid var(--dsw-alias-monitor-focus); }

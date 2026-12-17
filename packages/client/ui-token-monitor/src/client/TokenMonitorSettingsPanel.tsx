@@ -18,11 +18,9 @@ import {
 } from '@deepseek-ai/dsh-token-monitor-contract'
 import { PRODUCT_NAME } from './branding.ts'
 import { hostCompatHint, type HostCompatApi, type HostCompatStatus } from './hostCompatApi.ts'
-import { useEscapeDismiss } from './useEscapeDismiss.ts'
+import { SETTINGS_Z_INDEX, useEscapeDismiss } from './useEscapeDismiss.ts'
 import { tokenMonitorUrl } from './monitorUrl.ts'
 
-/** 设置面板挂在 BalanceWidget 的 1200 层遮罩内（宿主 Modal 是 1000）。 */
-const SETTINGS_Z_INDEX = 1200
 import { displayProviderId } from './providerFamily.ts'
 import {
   WechatConnectionApiError,
@@ -809,7 +807,9 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
               {loginSession !== undefined && (
                 <div className="token-monitor-settings__qr-meta">
                   <div style={descriptionStyle()}>二维码约 {String(secondsRemaining ?? 0)} 秒后失效。</div>
-                  <details style={{ marginTop: 5, textAlign: 'left' }}>
+                  <details style={{ marginTop: 5, textAlign: 'left' }} onToggle={({ currentTarget }) => {
+                    if (currentTarget.open) currentTarget.scrollIntoView?.({ block: 'nearest' })
+                  }}>
                     <summary style={{ cursor: 'pointer', color: 'var(--dsw-alias-monitor-muted)', fontSize: 12 }}>二维码无法加载？打开登录链接</summary>
                     <a href={loginSession.qrPayload} target="_blank" rel="noreferrer" data-wechat-qr-link="" style={{ display: 'block', marginTop: 6, color: 'var(--dsw-alias-monitor-brand)', fontSize: 11, overflowWrap: 'anywhere' }}>{loginSession.qrPayload}</a>
                   </details>

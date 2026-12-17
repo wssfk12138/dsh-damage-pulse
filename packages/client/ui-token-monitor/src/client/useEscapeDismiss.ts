@@ -8,6 +8,9 @@ import { useEffect, useRef } from 'react'
  */
 export const PLUGIN_LAYER_CLASS = 'tm-plugin-owned-layer'
 
+/** Settings and its Escape handler must stay above non-modal windows and their menus. */
+export const SETTINGS_Z_INDEX = 1500
+
 /**
  * 全局 ESC 关闭：共享弹层栈 + 单个 window 捕获监听。
  *
@@ -70,6 +73,9 @@ function onKeydown(event: KeyboardEvent): void {
   // 输入法组合期间按 Esc 是「取消候选」，不能顺手关掉弹层、丢掉未保存编辑。
   // 旧版 WebKit/Chromium 在组合态给的是 keyCode 229，一并放行。
   if (event.isComposing || event.keyCode === 229) return
+  // The native top-layer picker owns the first Escape, even inside a portal.
+  if (typeof CSS !== 'undefined' && CSS.supports?.('selector(select:open)')
+    && document.querySelector('[data-token-monitor-layer] select:open')) return
   const top = topMostLayer()
   if (!top) return
   if (hostOverlayAbove(top)) {

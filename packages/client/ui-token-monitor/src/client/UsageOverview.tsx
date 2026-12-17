@@ -106,6 +106,15 @@ function OverviewContent({ t, compact, billingInstalled = true, provider = '', p
         {loading && !summary && <div className={styles.status} role="status">{t('loading')}</div>}
         <div className={styles.grid} aria-busy={loading}>
           {metrics.filter(metric => billingInstalled || !['overviewSpend', 'overviewPer100m', 'overviewDaily'].includes(metric.label)).map(metric => <div className={styles.card} key={metric.label}
+            onPointerMove={({currentTarget: card, clientX, clientY}) => {
+              const rect = card.getBoundingClientRect()
+              card.style.setProperty('--light-x', (clientX - rect.left) + 'px')
+              card.style.setProperty('--light-y', (clientY - rect.top) + 'px')
+            }}
+            onPointerLeave={({currentTarget: card}) => {
+              card.style.removeProperty('--light-x')
+              card.style.removeProperty('--light-y')
+            }}
             title={(metric.value == null ? '—' : String(metric.value))}>
             <span>{t(metric.label)}</span>
             <strong>{metric.value == null ? '—' : <>{metric.prefix}{overviewNumber(metric.value, metric.compact)}{metric.unit && <small>{t(metric.unit)}</small>}</>}</strong>

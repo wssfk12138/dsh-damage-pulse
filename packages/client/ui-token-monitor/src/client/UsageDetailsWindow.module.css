@@ -104,3 +104,27 @@
 .serviceMark { display: block; font-weight: 600; color: var(--dsw-alias-detail-brand); overflow-wrap: anywhere; }
 
 .serviceMark + .serviceMark { margin-top: 3px; }
+
+.window { --dsw-alias-interactive-bg-hover: var(--tm-glass-hover); }
+.window .title { background: linear-gradient(105deg,var(--tm-glass-thin),transparent 90%); box-shadow: inset 0 -1px var(--tm-glass-rule); }
+.controls, .hint, .scroll, .footer { background-color: var(--tm-glass-reading); }
+.footer { box-shadow: inset 0 1px var(--tm-glass-rule); }
+.table th { background: var(--tm-glass-popup); backdrop-filter: var(--tm-glass-blur); }
+.table td { background-color: var(--tm-glass-thin); }
+.window .table tr:hover td { background-color: var(--tm-glass-hover); }
+.window .select, .filters label > span:has(input), .window .tabs button, .window .quick button {
+  color: var(--dsw-alias-detail-label); background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft);
+  border-color: var(--tm-glass-rule);
+}
+.filters label > span input { color: inherit; background: transparent; }
+.filters input::placeholder { color: var(--dsw-alias-detail-muted); }
+.window .quick button:enabled:hover, .window .tabs button:hover { background-color: var(--tm-glass-hover); }
+.window .select { min-inline-size: 54px; min-block-size: 32px; }
+.window .tabs select { min-inline-size: 86px; }
+.window .filters label > span:focus-within { outline: 2px solid var(--dsw-alias-monitor-focus); }
+.feePopover .feeSource > details { padding: 8px; }
+.feePopover .feeSource summary { color: var(--dsw-alias-detail-brand); }
+.feePopover { overscroll-behavior: contain; scroll-padding-block: 10px; }
+@media (prefers-reduced-motion:no-preference) {
+  .controls:not([hidden]) { animation: tm-glass-reveal .15s ease-out; }
+}

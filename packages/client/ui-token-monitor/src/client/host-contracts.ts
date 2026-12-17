@@ -102,15 +102,16 @@ export interface ClientContextLike {
 /** Host catalog RPC used to match billing rows to currently selectable models. */
 export interface ModelCatalogConnectionLike {
   remote: {
-    session: {
-      modelCatalog: () => Promise<{
-        ok: boolean
-        value?: {
-          default?: { provider: string; model: string }
-          groups: readonly { id: string; models: readonly { id: string }[] }[]
-          failures: readonly { id: string; name?: string; message: string }[]
-        }
-      }>
-    }
+    session: { modelCatalog: CatalogRequest }
+    models?: { catalog: CatalogRequest }
   }
 }
+
+type CatalogRequest = () => Promise<{
+  ok: boolean
+  value?: {
+    default?: { provider: string; model: string }
+    groups: readonly { id: string; models: readonly { id: string }[] }[]
+    failures: readonly { id: string; name?: string; message: string }[]
+  }
+}>

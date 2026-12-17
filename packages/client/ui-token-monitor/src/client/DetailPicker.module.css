@@ -1,0 +1,36 @@
+.popup {
+  position: fixed; z-index: 1410; pointer-events: auto; width: max-content; max-width: calc(100vw - 16px);
+  overflow: auto; padding: 6px; border-radius: 14px; font: 13px/1.5 var(--dsw-font-family, sans-serif);
+  color-scheme: var(--dsw-alias-detail-color-scheme); font-variant-numeric: tabular-nums;
+  scrollbar-width: thin; overscroll-behavior: contain;
+}
+.popup, .popup * { box-sizing: border-box; }
+.popup[role=listbox] { max-width: min(400px, calc(100vw - 16px)); }
+.option { padding: 6px 10px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.option:hover, .calendar button:enabled:hover, .grid [data-active=true] { background: var(--tm-glass-hover); }
+.option[aria-selected=true] { color: white; background: var(--dsw-alias-monitor-accent-gradient); }
+.calendar { display: flex; gap: 9px; }
+.days { width: 226px; min-width: 0; }
+.nav, .foot { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.calendar :is(button,select,input) {
+  font: inherit; height: 28px; color: inherit; background: transparent; border: 0; border-radius: 7px; padding: 0;
+}
+.calendar :is(button,select) { cursor: pointer; }
+.nav input { min-width: 0; width: 50px; text-align: center; }
+.nav input::-webkit-inner-spin-button { display: none; }
+.nav select { width: 60px; margin-right: auto; }
+.nav button { min-width: 21px; font-size: 19px; }
+.grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); row-gap: 1px; text-align: center; }
+.grid span { line-height: 28px; color: var(--dsw-alias-detail-muted); }
+.grid [data-outside=true] { color: var(--dsw-alias-detail-muted); opacity: .8; }
+.grid [aria-current=date] { box-shadow: inset 0 0 0 1px var(--dsw-alias-detail-brand); }
+.foot button { padding: 0 6px; color: var(--dsw-alias-detail-brand); }
+.clock { display: flex; gap: 2px; padding-left: 6px; border-left: 1px solid var(--tm-glass-rule); }
+.clock > div { position: relative; max-height: 258px; width: clamp(25px,9vw,43px); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.clock button { display: block; width: 100%; min-width: 23px; }
+@media (max-width: 420px) {
+  .calendar { gap: 5px; }
+  .clock { padding-left: 3px; }
+  .clock > div { scrollbar-width: none; }
+  .nav select { width: 48px; }
+}

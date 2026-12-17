@@ -30,3 +30,30 @@
 .bill button { cursor: pointer; justify-self: start; }
 .bill ul { padding: 0; max-height: 200px; overflow: auto; }
 .bill li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 5px; border-top: 1px solid var(--dsw-alias-detail-border); overflow-wrap: anywhere; }
+
+.overview {
+  background: linear-gradient(121deg, var(--tm-glass-thin), transparent 80%);
+  border-color: var(--tm-glass-rule);
+}
+.overview .card {
+  --tint: var(--tm-glass-tint);
+  background: radial-gradient(ellipse 135px 90px at var(--light-x, -140px) var(--light-y, -100px), var(--tm-glass-light), transparent),
+    var(--tm-glass-card), var(--tint);
+  border-color: var(--tm-glass-stroke);
+  box-shadow: var(--tm-glass-soft);
+}
+.overview .card:is(:first-child,:nth-child(7)) { --tint: var(--tm-glass-spend); }
+.overview .card:nth-child(5) { --tint: var(--tm-glass-cache); }
+.overview .card:hover { box-shadow: var(--tm-glass-soft), 0 4px 12px #1e4a9621; }
+.overview :is(.tabs,.ranges) button, .bill button {
+  background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft); color: var(--dsw-alias-detail-label);
+}
+.overview :is(.tabs,.ranges) button:hover, .bill button:hover { background-color: var(--tm-glass-hover); }
+.overview :is(select,.bill input) {
+  background: var(--tm-glass-field); border-color: var(--tm-glass-rule); box-shadow: var(--tm-glass-soft);
+}
+.provider select { min-inline-size: min(125px, 100%); min-block-size: 27px; }
+.bill > label select::picker(select) { width: anchor-size(width); }
+@media (prefers-reduced-motion:no-preference) {
+  .bill,.overview > div:not(.header,[hidden]) { animation: tm-glass-reveal .15s ease-out; }
+}

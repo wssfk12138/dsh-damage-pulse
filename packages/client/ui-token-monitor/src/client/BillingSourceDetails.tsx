@@ -8,7 +8,10 @@ import css from './BillingRulesPanel.module.css'
  * @returns Collapsible attribution details or an explicit custom-source label.
  */
 export function BillingSourceDetails({ source, t }: { source: BillingSource | undefined; t: DetailTranslate }) {
-  return <details className={css.source}>
+  return <details className={css.source} onToggle={({ currentTarget }) => {
+    // Keep the newly revealed attribution inside its own scrollable panel.
+    if (currentTarget.open) currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }}>
     <summary>{t('billingSource')} · {source ? t(source.modified ? 'billingModified' : 'billingOriginal') : t('billingSourceCustom')}{source?.verifiedAt ? '' : ' · ' + t('billingUnverified')}</summary>
     {source ? <dl>
       <dt>{t('billingSource')}</dt><dd>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a> : source.name}</dd>

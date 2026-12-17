@@ -1,3 +1,4 @@
+import { DateInput } from './DetailPicker.tsx'
 import { tokenMonitorUrl } from './monitorUrl.ts'
 import { useEffect, useState } from 'react'
 import { serviceUnits, type ServiceBillLine } from '@deepseek-ai/dsh-token-monitor-contract/src/service-bill.ts'
@@ -61,7 +62,7 @@ export function ServiceBillPanel({ t, onSaved }: { t: DetailTranslate; onSaved: 
     <form onSubmit={event => { event.preventDefault(); if (!busy) void save() }}>
       <label>{t('billReference')}<input required maxLength={96} value={draft.reference} disabled={!!previous}
         onChange={e => change('reference', e.target.value)} /></label>
-      <label>{t('billDate')}<input required type="date" value={draft.date} onChange={e => change('date', e.target.value)} /></label>
+      <label>{t('billDate')}<DateInput t={t} label={t('billDate')} dayOnly value={draft.date} change={date => change('date', date)} /></label>
       <label>{t('billService')}<select value={draft.service} onChange={e => setDraft({ ...draft, service: e.target.value as ServiceBillLine['service'] })}>
         {(Object.keys(serviceUnits) as ServiceBillLine['service'][]).map(s => <option key={s} value={s}>{t(serviceNames[s])}</option>)}</select></label>
       <label>{t(serviceUnits[draft.service])}<input required type="number" min="1" step="1" value={draft.quantity} onChange={e => change('quantity', e.target.value)} /></label>

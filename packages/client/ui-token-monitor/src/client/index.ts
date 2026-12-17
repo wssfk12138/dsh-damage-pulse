@@ -6,6 +6,7 @@
  */
 // Plugin-owned design tokens: the public host does not define these aliases.
 import './theme-tokens.css'
+import './glass.css'
 import type { ModelDirectoryResolver } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 // Type-only：拉入 conversation slot 契约（chat.node / composer.dock）。
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -35,7 +36,10 @@ export async function apply(ctx: ClientContextLike): Promise<void> {
   const modelDirectories = ctx.get('modelDirectories') as ModelDirectoryResolver
   const remote = ctx.get('remote') as ModelCatalogConnectionLike['remote']
   const loadModelCatalog = async () => {
-    const result = await remote.session.modelCatalog()
+    // Recent desktops register the catalog on a separate namespace. Only
+    // choose the legacy method when the new capability is absent, never on a failed request.
+    const models = ctx.get('remote.models', false) as ModelCatalogConnectionLike['remote']['models']
+    const result = typeof models?.catalog === 'function' ? await models.catalog() : await remote.session.modelCatalog()
     if (!result.ok || !result.value) throw new Error('Host model catalog unavailable')
     return result.value
   }

@@ -153,7 +153,7 @@ describe('SessionCostBadge (formal seat)', () => {
 })
 
 describe('client apply wiring (unknown-seat old hosts)', () => {
-  function createFakeClientContext(options: { withConversationEvents?: boolean; withUiConversation?: boolean } = {}) {
+  function createFakeClientContext(options: { withConversationEvents?: boolean; withUiConversation?: boolean; catalog?: () => Promise<unknown> } = {}) {
     const registered: Array<{ options: Record<string, unknown>; component: unknown }> = []
     const injected: Array<{ key: string; callback: () => unknown }> = []
     const slots = {
@@ -181,6 +181,7 @@ describe('client apply wiring (unknown-seat old hosts)', () => {
           if (name === 'locale') return { register: () => () => {} }
           if (name === 'connection') return { api: { sessions: {} } }
           if (name === 'remote') return { session: { modelCatalog } }
+          if (name === 'remote.models' && options.catalog) return { catalog: options.catalog }
           if (name === 'conversationEvents') return conversationEvents
           if (name === 'uiConversation') return uiConversation
           if (name === 'modelDirectories') return modelDirectories
@@ -296,6 +297,21 @@ describe('client apply wiring (unknown-seat old hosts)', () => {
     const entry = registered.find(item => item.options.name === key)
     expect(entry?.component).toBe(SessionCostBadge)
     expect(entry?.options.sessionId).toBeUndefined()
+  })
+
+  it('uses the separate models namespace where available without retrying a rejected request through the legacy API', async () => {
+    const value = { groups: [{ id: 'provider', models: [{ id: 'model' }] }], failures: [] }
+    const catalog = vi.fn().mockResolvedValueOnce({ ok: true, value }).mockResolvedValueOnce({ ok: false })
+    const { ctx, injected, registered, modelCatalog } = createFakeClientContext({ catalog })
+    await apply(ctx)
+    injected.find(entry => entry.key === 'shell.overlay')?.callback()
+    const balance = registered.find(entry => entry.options.id === 'token-monitor-balance')
+    const props = (balance?.options.inject as () => Record<string, unknown>)()
+    const load = props.loadModelCatalog as () => Promise<unknown>
+    await expect(load()).resolves.toEqual(value)
+    await expect(load()).rejects.toThrow('Host model catalog unavailable')
+    expect(catalog).toHaveBeenCalledTimes(2)
+    expect(modelCatalog).not.toHaveBeenCalled()
   })
 
   it('loads the global catalog through the Host remote service and propagates failures', async () => {

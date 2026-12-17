@@ -91,3 +91,32 @@
 .source dd { margin: 0; }
 .source a { color: var(--dsw-alias-detail-brand); text-decoration: underline; }
 @container (max-width: 420px) { .tierRow { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 8px; } .tierRow > button { justify-self: end; grid-column: 2; } }
+
+.panel .sidebar, .panel .editor, .panel .period, .source.source {
+  background: var(--tm-glass-card), var(--tm-glass-thin);
+  border-color: var(--tm-glass-stroke); box-shadow: var(--tm-glass-soft);
+}
+.panel .divider { background: var(--tm-glass-rule); }
+.panel .editor, .panel .sidebar { scroll-padding: 10px; overscroll-behavior: contain; }
+.panel .model:not([aria-pressed="true"]) { background: var(--tm-glass-thin); border-color: var(--tm-glass-rule); }
+.panel .model:hover, .panel .providerOption:hover { background-color: var(--tm-glass-hover); }
+.panel :is(input:not([type="checkbox"]),select,.scriptEditor,.providerTrigger) {
+  background: var(--tm-glass-field); border-color: var(--tm-glass-rule);
+  box-shadow: inset 0 1px 2px #1835540d, 0 1px 1px var(--tm-glass-stroke);
+}
+.panel input::placeholder, .panel textarea::placeholder { color: var(--dsw-alias-detail-muted); opacity: 1; }
+.panel .add, .modes button[role=tab] { background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft); }
+.panel .providerTrigger, .panel .providerOption { color: var(--dsw-alias-detail-label); }
+.panel .providerOptions { z-index: 4; }
+.panel .timeSelect select { gap: 2px; font-variant-numeric: tabular-nums; }
+.panel .timeSelect select::picker(select) { min-width: 75px; }
+.editor .stack > select::picker(select) { min-width: min(anchor-size(width), calc(100vw - 16px)); }
+.panel .tierRow { border-radius: 8px; background: var(--tm-glass-thin); box-shadow: 0 0 0 3px var(--tm-glass-thin); }
+.source dt { color: var(--dsw-alias-detail-muted); }
+.source summary { line-height: 1.5; }
+.source dd { min-width: 0; }
+@container (max-width: 360px) {
+  .period .periodTimes { grid-template-columns: minmax(0,1fr) 32px; }
+  .periodTimes > div { grid-column: 1; }
+  .periodTimes > button { grid-column: 2; grid-row: 2; }
+}

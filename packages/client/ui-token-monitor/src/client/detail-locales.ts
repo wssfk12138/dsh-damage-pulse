@@ -5,6 +5,8 @@ import { moduleEn, moduleZh } from './module-locales.ts'
 /** Chinese copy for usage details and billing controls. */
 export const zh = {
   ...billingZh,
+  pickerYear: '年份', pickerMonth: '月份', pickerMonthSuffix: '月', pickerPrev: '上个月', pickerNext: '下个月',
+  pickerDays: '一 二 三 四 五 六 日', pickerClear: '清除', pickerHour: '时', pickerMinute: '分', pickerSecond: '秒',
   billSearchRate: '官网参考：0.005 元/次，限成功且有结果的独立请求。', billPageRate: '官网参考：1.5 元/千页。', billTtsRate: '官网限时价：1.5 元/万计费字符。', billAsrRate: '官网限时价：0.39 元/小时。',
   billUnavailable: '补录账单暂时无法读取。当前金额仅包含模型费用和可读取的服务估算。',
   billEstimated: '估算', billObserved: '已识别', billRequested: '请求的工具', billSettled: '账单实扣', billTab: '补录账单',
@@ -83,6 +85,8 @@ export type DetailTranslate = Translate<DetailKey>
 /** English copy for usage details and billing controls. */
 export const en: Record<DetailKey, string> = {
   ...billingEn,
+  pickerYear: 'Year', pickerMonth: 'Month', pickerMonthSuffix: '', pickerPrev: 'Previous month', pickerNext: 'Next month',
+  pickerDays: 'Mo Tu We Th Fr Sa Su', pickerClear: 'Clear', pickerHour: 'Hours', pickerMinute: 'Minutes', pickerSecond: 'Seconds',
   billSearchRate: 'Reference: CNY 0.005 per successful standalone request with results.', billPageRate: 'Reference: CNY 1.5 per 1,000 pages.', billTtsRate: 'Promotional rate: CNY 1.5 per 10,000 billed characters.', billAsrRate: 'Promotional rate: CNY 0.39 per hour.',
   billUnavailable: 'The statement is unavailable. Totals include model charges and available service estimates only.',
   billEstimated: 'Estimated', billObserved: 'Observed', billRequested: 'Requested tool', billSettled: 'Statement charge', billTab: 'Enter bill line',

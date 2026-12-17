@@ -2,7 +2,8 @@ import { serviceUnits } from '@deepseek-ai/dsh-token-monitor-contract/src/servic
 import { serviceNames } from './ServiceBillPanel.tsx'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, Input, Menu, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DateInput, FilterInput } from './DetailPicker.tsx'
+import { Button, Menu, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DetailRow } from '@deepseek-ai/dsh-token-monitor-contract'
 import type { DetailKey, DetailTranslate } from './detail-locales.ts'
 import { beijingDateTime, compactTokens, latencyTone, parseBeijing } from './detail-model.ts'
@@ -136,6 +137,9 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     feeHideTimer.current = setTimeout(() => { setFeePopover(current => current?.pinned ? current : undefined) }, 180)
   }
   const showFee = (row: DetailRow, anchor: HTMLButtonElement) => {
+    // If neither side fits, a hover popup would intercept the very click that pins it.
+    const box = anchor.getBoundingClientRect()
+    if (box.width && Math.max(box.left, innerWidth - box.right) < 356 && !anchor.matches(':focus-visible')) return
     clearFeeHide()
     setFeePopover(current => current?.pinned ? current : { row, anchor, pinned: false })
   }
@@ -150,7 +154,16 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     document.addEventListener('pointerdown', dismiss, true)
     return () => { document.removeEventListener('pointerdown', dismiss, true) }
   }, [feePopover])
-  useEffect(() => { clearFeeHide(); setFeePopover(undefined) }, [data, columns, billingInstalled])
+  // A refresh of the same immutable charge must not collapse its source while
+  // the user is reading it. Invalidate on a different row, filter or fee.
+  useEffect(() => {
+    setFeePopover(current => {
+      if (!current) return current
+      const next = data?.rows.find(row => row.id === current.row.id)
+      return next && current.anchor.isConnected && JSON.stringify(next) === JSON.stringify(current.row) ? current : undefined
+    })
+  }, [data])
+  useEffect(() => { clearFeeHide(); setFeePopover(undefined) }, [columns, billingInstalled, filters, page])
   useEffect(() => { try { localStorage.setItem(columnsKey, JSON.stringify(columns)) } catch { /* Optional preference. */ } }, [columns])
   const titleRef = useRef<HTMLDivElement>(null)
   /** 弹层根元素：Esc 层级判定用它做命中测试。 */
@@ -276,20 +289,19 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
         <UsageOverview billingInstalled={billingInstalled} t={t} compact={shown.width < 750} range={filters.range === 'custom' ? 'custom' : filters.range as UsageSummaryRange} appliedCustom={filters.range === 'custom' ? appliedCustom : undefined} provider={filters.provider} providers={data?.providers ?? []} onProviderChange={(provider) => { change({ provider, model: '' }) }} onRangeChange={changeRange} refresh={{ state: usage.summary, onRefresh: reload }} />
         <div className={styles.controls} hidden={!showFilters}>
           <div className={styles.filters}>
-            <label>{t('from')}<Input type="datetime-local" step={1} value={dates.from} onChange={(event) =>{  setDates(value => ({ ...value, from: event.target.value })) }} /></label>
-            <label>{t('to')}<Input type="datetime-local" step={1} value={dates.to} onChange={(event) =>{  setDates(value => ({ ...value, to: event.target.value })) }} /></label>
+            <label>{t('from')}<DateInput t={t} label={t('from')} value={dates.from} change={from => setDates(value => ({ ...value, from }))} /></label>
+            <label>{t('to')}<DateInput t={t} label={t('to')} value={dates.to} change={to => setDates(value => ({ ...value, to }))} /></label>
             <Button variant="outline" onClick={applyCustom}>{t('apply')}</Button>
             <div className={styles.quick}>{(['all', '30d', '7d', 'yesterday', 'today'] as const).map(range => <Pill key={range} active={filters.range === range} onClick={() =>{  changeRange(range) }}>{t(range)}</Pill>)}</div>
           </div>
           <div className={styles.filters}>
-            <label>{t('model')}<Input list="token-detail-models" placeholder={t('allModels')} value={filters.model} onChange={(event) =>{  change({ model: event.target.value }) }} /></label><datalist id="token-detail-models">{data?.models.map(model => <option key={model} value={model} />)}</datalist>
-            <label>{t('project')}<Input list="token-detail-projects" placeholder={t('allProjects')} value={filters.project} onChange={(event) => { change({ project: event.target.value, session: '', sessionText: '' }); setSessionSearch('') }} /></label><datalist id="token-detail-projects">{projects.map(project => <option key={project} value={project} />)}</datalist>
-            <label>{t('session')}<Input list="token-detail-sessions" placeholder={t('allSessions')} value={sessionSearch} onChange={(event) => {
-              const value = event.target.value
+            <label>{t('model')}<FilterInput placeholder={t('allModels')} value={filters.model} options={data?.models ?? []} change={model => change({ model })} /></label>
+            <label>{t('project')}<FilterInput placeholder={t('allProjects')} value={filters.project} options={projects} change={project => { change({ project, session: '', sessionText: '' }); setSessionSearch('') }} /></label>
+            <label>{t('session')}<FilterInput placeholder={t('allSessions')} value={sessionSearch} options={sessions.map(sessionLabel)} change={value => {
               setSessionSearch(value)
               const selected = sessions.find(item => sessionLabel(item) === value || item.id === value)
               change({ session: selected?.id ?? '', sessionText: selected ? '' : value })
-            }} /></label><datalist id="token-detail-sessions">{sessions.map(session => <option key={session.id} value={sessionLabel(session)} />)}</datalist>
+            }} /></label>
             <div className={styles.quick}><Button variant="outline" onClick={reload}>{t('refresh')}</Button><span ref={columnsAnchor}><Menu open={columnsOpen} portal dense autoFocus side={columnsSide} listClassName={styles.menuSurface + ' ' + PLUGIN_LAYER_CLASS}
               getAnchorRect={() => columnsAnchor.current?.getBoundingClientRect() ?? null}
               anchor={<Button variant="ghost" aria-expanded={columnsOpen} aria-haspopup="menu" onClick={() => { toggleColumns(!columnsOpen) }}>{t('columns')}</Button>}

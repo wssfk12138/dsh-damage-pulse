@@ -1,0 +1,180 @@
+/* Keep the host's theme, scrolling and layout intact. Portals outside the
+   widget inherit our palette without changing the host's own menu tokens. */
+body {
+  --tm-glass-stroke: rgba(255,255,255,.86);
+  --tm-glass-rule: rgba(38,73,137,.18);
+  --tm-glass-thin: rgba(248,252,255,.30);
+  --tm-glass-field: rgba(255,255,255,.53);
+  --tm-glass-reading: rgba(234,244,255,.48);
+  --tm-glass-hover: rgba(124,181,255,.23);
+  --tm-glass-light: rgba(255,255,255,.54);
+  --tm-glass-tint: rgba(170,212,255,.26);
+  --tm-glass-spend: rgba(255,211,235,.42);
+  --tm-glass-cache: rgba(165,245,237,.37);
+  --tm-glass-pane: radial-gradient(ellipse 76% 92% at 73% 8%, #b2d7ff96, transparent),
+    linear-gradient(130deg, #f6fbffba, #daeaff99 56%, #e4deffab);
+  --tm-glass-popup: linear-gradient(148deg, #f7fcffab, transparent 72%), rgba(224,237,255,.88);
+  --tm-glass-card: linear-gradient(147deg, #ffffffa3, #f5faff54 74%);
+  --tm-glass-soft: inset 0 1px 1px #ffffffd6, inset 0 -1px 1px #ffffff75, 0 2px 6px #283e7614;
+  --tm-glass-shadow: 0 14px 48px #1d31762b, 0 3px 9px #1f306315, 0 0 0 .7px #3a619726,
+    inset 0 1px 1px #fff, inset 1px 0 1px #ffffffa6, inset -1px -1px 1px #ffffffa1, inset 0 -6px 16px #c9e0ff42;
+  --tm-glass-floating: rgba(14,30,65,.84);
+  --tm-glass-floating-shadow: inset 0 1px 1px #ffffff80, inset 0 0 0 1px #dcebff47,
+    inset 0 -2px 4px #12254752, 0 5px 18px #152a6033, 0 2px 5px #17254c29;
+  --tm-glass-blur: blur(19px) saturate(1.35);
+  --tm-glass-lens: blur(14px) saturate(1.35) url("#dsh-token-monitor-rim");
+}
+body[data-ds-dark-theme] {
+  --tm-glass-stroke: rgba(228,239,255,.30);
+  --tm-glass-rule: rgba(202,223,255,.22);
+  --tm-glass-thin: rgba(106,135,219,.11);
+  --tm-glass-field: rgba(16,31,70,.42);
+  --tm-glass-reading: rgba(8,20,50,.38);
+  --tm-glass-hover: rgba(112,162,255,.23);
+  --tm-glass-light: rgba(208,232,255,.18);
+  --tm-glass-tint: rgba(94,141,246,.11);
+  --tm-glass-spend: rgba(216,96,158,.16);
+  --tm-glass-cache: rgba(46,194,183,.16);
+  --tm-glass-pane: radial-gradient(ellipse 78% 90% at 73% 8%, #38599173, transparent),
+    linear-gradient(130deg, #172957d9, #11214ccb 59%, #292b5dd4);
+  --tm-glass-popup: linear-gradient(147deg, #849ff029, #2132651a), rgba(13,27,62,.93);
+  --tm-glass-card: linear-gradient(143deg, #7ba4f42b, #10204d55 83%);
+  --tm-glass-soft: inset 0 1px 1px #e7f0ff35, inset 0 -1px 0 #e7f0ff1f, 0 3px 6px #0a194120;
+  --tm-glass-shadow: 0 20px 60px #03082454, 0 2px 9px #06143747, 0 0 0 .6px #09154138,
+    inset 0 1px 1px #ffffff59, inset 1px 0 1px #d8fdff42, inset -1px -1px 1px #cddcff51, inset 0 -10px 32px #4666bd22;
+}
+
+body, body[data-ds-dark-theme] {
+  --dsw-alias-monitor-panel: var(--tm-glass-pane);
+  --dsw-alias-monitor-panel-shadow: var(--tm-glass-shadow);
+  --dsw-alias-monitor-card: var(--tm-glass-card), var(--tm-glass-thin);
+  --dsw-alias-monitor-card-shadow: var(--tm-glass-soft);
+  --dsw-alias-monitor-card-border: var(--tm-glass-stroke);
+  --dsw-alias-monitor-border: var(--tm-glass-stroke);
+  --dsw-alias-monitor-head: var(--tm-glass-popup);
+  --dsw-alias-monitor-head-border: var(--tm-glass-rule);
+  --dsw-alias-monitor-footer: var(--tm-glass-popup);
+  --dsw-alias-monitor-button: var(--tm-glass-field);
+  --dsw-alias-monitor-button-border: var(--tm-glass-rule);
+  --dsw-alias-monitor-hover: var(--tm-glass-hover);
+  --dsw-alias-monitor-input: var(--tm-glass-field);
+  --dsw-alias-monitor-wechat: var(--tm-glass-thin);
+  --dsw-alias-monitor-wechat-border: var(--tm-glass-rule);
+  --dsw-alias-monitor-note: var(--tm-glass-reading);
+  --dsw-alias-monitor-note-border: var(--tm-glass-rule);
+  --dsw-alias-monitor-separator: var(--tm-glass-rule);
+  --dsw-alias-monitor-close: var(--tm-glass-field);
+}
+
+/* A separate backing keeps the pet, damage numbers and fixed descendants
+   outside the blur. It never receives pointer events or clips the silhouette. */
+[data-token-monitor-balance]::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  border-radius: inherit; backdrop-filter: var(--tm-glass-blur);
+  background: linear-gradient(139deg, #90bfff30, transparent 65%), var(--tm-glass-floating);
+  box-shadow: inset 0 1px 1px #effcff9c, inset 0 0 0 1px #cfdeff52;
+}
+body [data-token-monitor-layer="context-menu"] {
+  background: linear-gradient(139deg,#90bfff26,transparent 74%), var(--tm-glass-floating);
+  color: #f6faff; backdrop-filter: var(--tm-glass-blur);
+  --dsw-menu-backdrop-filter: var(--tm-glass-blur);
+}
+[data-token-monitor-layer="context-menu"] button:focus-visible { outline: 2px solid #a1deff; outline-offset: -1px; }
+[data-token-monitor-layer="context-menu"] button:hover:enabled { box-shadow: inset 0 1px 1px #ffffff30; }
+
+body :is([data-token-monitor-layer="details"], [data-token-monitor-layer="billing"]) {
+  background: var(--tm-glass-pane); backdrop-filter: var(--tm-glass-lens);
+  border-color: var(--tm-glass-stroke); box-shadow: var(--tm-glass-shadow);
+  color-scheme: var(--dsw-alias-detail-color-scheme);
+}
+body [data-token-monitor-layer="settings"] { backdrop-filter: var(--tm-glass-lens); scroll-padding-block: 76px 49px; }
+.token-monitor-settings :is(.token-monitor-settings__head,.token-monitor-settings__footer) { backdrop-filter: var(--tm-glass-blur); }
+.token-monitor-settings :is([role="alertdialog"],button:not([role="switch"]),select) { box-shadow: var(--tm-glass-soft); }
+.token-monitor-settings__qr-meta details {
+  padding: 7px 9px; color: var(--dsw-alias-monitor-label); border: 1px solid var(--tm-glass-stroke);
+  border-radius: var(--dsh-token-monitor-radius-sm); background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft);
+}
+
+body :is([data-token-monitor-layer="fee-popover"], [data-token-monitor-layer="billing-provider"],
+         [data-token-monitor-layer="picker"], .tm-plugin-owned-layer[role="menu"]) {
+  --dsw-menu-surface-fill: var(--tm-glass-popup);
+  --dsw-menu-backdrop-filter: var(--tm-glass-blur);
+  color: var(--dsw-alias-detail-label); background: var(--tm-glass-popup);
+  backdrop-filter: var(--tm-glass-blur); border-color: var(--tm-glass-stroke);
+  box-shadow: var(--tm-glass-shadow), inset 0 0 0 1px var(--tm-glass-stroke);
+}
+[data-token-monitor-layer] :is(button,select,input,textarea,summary) {
+  transition: box-shadow .16s, background-color .16s, border-color .16s, color .13s;
+}
+[data-token-monitor-layer] :is(button,summary,select):focus-visible {
+  outline: 2px solid var(--dsw-alias-monitor-focus); outline-offset: -2px;
+}
+[data-token-monitor-layer] input[type=checkbox] { accent-color: #255fcc; }
+[data-token-monitor-layer] summary::marker { color: var(--dsw-alias-detail-brand); }
+[data-token-monitor-layer] details[open] { background: var(--tm-glass-card), var(--tm-glass-reading); }
+[data-token-monitor-layer] details[open] summary { font-weight: 600; }
+[data-token-monitor-layer] summary:hover { color: var(--dsw-alias-detail-label); }
+[data-token-monitor-layer] :is(details,summary) { overflow-wrap: anywhere; }
+body [data-token-monitor-layer] :is(button[aria-pressed="true"],button[role=tab][aria-selected="true"],button[role=option][aria-selected="true"]) {
+  color: white; background: var(--dsw-alias-monitor-accent-gradient);
+  box-shadow: inset 0 1px 1px #ffffff70, inset 0 -1px 2px #0d33857a, 0 2px 6px #143e9429;
+}
+body [data-token-monitor-layer] button[aria-pressed=true] small { color: #f4f8ff; }
+
+/* Use the desktop engine's top layer: scrolling, keyboard and form submission
+   remain native. Older renderers keep their own select popups. */
+[data-token-monitor-layer] select { cursor: pointer; }
+[data-token-monitor-layer] select option {
+  background: var(--dsw-alias-detail-bg); color: var(--dsw-alias-detail-label);
+}
+@supports (appearance: base-select) {
+  [data-token-monitor-layer] select, [data-token-monitor-layer] select::picker(select) { appearance: base-select; }
+  [data-token-monitor-layer] select {
+    display: inline-flex; align-items: center; justify-content: space-between;
+    white-space: nowrap; vertical-align: middle; gap: 3px; overflow: hidden;
+  }
+  [data-token-monitor-layer] select::picker-icon { color: var(--dsw-alias-detail-muted); font-size: .86em; }
+  [data-token-monitor-layer] select:open::picker-icon { rotate: 180deg; }
+  [data-token-monitor-layer] select::picker(select) {
+    margin-block: 4px; padding: 5px; width: max-content; min-width: min(112px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px); max-height: min(320px, 55dvh);
+    background: var(--tm-glass-popup); color: var(--dsw-alias-detail-label);
+    border: 1px solid var(--tm-glass-stroke); border-radius: 13px; box-shadow: var(--tm-glass-shadow);
+    backdrop-filter: var(--tm-glass-blur); font: 13px/1.5 var(--dsw-font-family, sans-serif);
+    scrollbar-width: thin; overscroll-behavior: contain;
+  }
+  [data-token-monitor-layer] select option {
+    min-height: 29px; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px;
+    background: transparent; border-radius: 8px; white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+  }
+  [data-token-monitor-layer] select option:checked { background: var(--dsw-alias-monitor-accent-gradient); color: white; }
+  [data-token-monitor-layer] select option:not(:checked):is(:focus-visible,:hover) { background: var(--tm-glass-hover); }
+  [data-token-monitor-layer] select option:focus-visible { outline: 1px solid var(--tm-glass-rule); outline-offset: -1px; }
+  [data-token-monitor-layer] select option::checkmark { color: inherit; }
+  [data-token-monitor-layer] select:open { box-shadow: inset 0 0 0 1px var(--dsw-alias-detail-brand); }
+  .token-monitor-settings__section select { min-inline-size: min(88px, 48%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-token-monitor-layer] details[open] > :not(summary),
+  [data-token-monitor-layer="billing-provider"], [data-token-monitor-layer="picker"],
+  [data-token-monitor-layer="fee-popover"], [data-token-monitor-layer="context-menu"] { animation: tm-glass-reveal .15s ease-out; }
+  @keyframes tm-glass-reveal { from { opacity: .54; } to { opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-token-monitor-layer] :is(button,select,input,textarea,summary) { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  body, body[data-ds-dark-theme] {
+    --tm-glass-blur: none; --tm-glass-lens: none; --tm-glass-pane: var(--dsw-alias-detail-bg);
+    --tm-glass-popup: var(--dsw-alias-detail-bg); --tm-glass-floating: #102142;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body, body[data-ds-dark-theme] {
+    --tm-glass-pane: var(--dsw-alias-detail-bg); --tm-glass-popup: var(--dsw-alias-detail-bg); --tm-glass-floating: #102142;
+  }
+}
+
+[data-token-monitor-layer="details"] :is(input[type=date],input[type=datetime-local])::-webkit-calendar-picker-indicator {
+  pointer-events: none;
+}

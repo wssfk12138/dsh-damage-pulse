@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { MenuSurface } from './MenuSurface.tsx'
 /**
  * 余额悬浮卡片：挂载在 frame 级浮动层（shell.overlay，右下角）。
@@ -20,6 +21,7 @@ import type { createBillingEvents } from './billingEvents.ts'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { DEFAULT_TOKEN_MONITOR_SETTINGS, type BillingSnapshot, type TokenMonitorSettingsSnapshot, type TokenMonitorSettingsPatchRequest } from '@deepseek-ai/dsh-token-monitor-contract'
 import { TOKEN_MONITOR_WHALE_ASSET_BASE } from '@deepseek-ai/dsh-token-monitor-contract'
+import { GlassLens } from './GlassLens.tsx'
 import { PRODUCT_NAME } from './branding.ts'
 import type { RouteEligibilityLoader } from './routeEligibility.ts'
 import { useRouteEligibility } from './useRouteEligibility.ts'
@@ -39,7 +41,7 @@ import { applyDebitToDisplay, comparableBalances } from './balanceMath.ts'
 import { compactTokens, latencyTone } from './detail-model.ts'
 import { isOfficialRoute } from './providerFamily.ts'
 import { overlayTopMargin } from './window-frame.tsx'
-import { useEscapeDismiss } from './useEscapeDismiss.ts'
+import { SETTINGS_Z_INDEX, useEscapeDismiss } from './useEscapeDismiss.ts'
 
 const UsageDetailsWindow = lazy(() => import('./UsageDetailsWindow.tsx').then(module => ({ default: module.UsageDetailsWindow })))
 const TokenMonitorSettingsPanel = lazy(() => import('./TokenMonitorSettingsPanel.tsx').then(module => ({ default: module.TokenMonitorSettingsPanel })))
@@ -74,15 +76,16 @@ const CARD: React.CSSProperties = {
   padding: '5px 11px 5px 13px',
   minWidth: 0,
   borderRadius: 8,
-  background: 'var(--dsh-color-surface-overlay, rgba(30, 30, 30, 0.82))',
-  color: 'var(--dsh-color-text, #e8e8e8)',
+  // The backdrop belongs to ::before. A filter on the card itself would trap fixed menus and settings.
+  background: 'transparent',
+  color: '#f6faff',
   fontSize: 15,
   lineHeight: '22px',
   fontVariantNumeric: 'tabular-nums',
   pointerEvents: 'auto',
   cursor: 'grab',
   userSelect: 'none',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+  boxShadow: 'var(--tm-glass-floating-shadow, 0 2px 8px rgba(0,0,0,0.25))',
   zIndex: 1000,
 }
 
@@ -91,7 +94,7 @@ const CARD: React.CSSProperties = {
  * 而菜单文字、图标和悬停高亮都按暗色卡片设计，浅色主题会出现白底白字。
  * 覆写宿主填充变量后，两个主题下都保持原来的暗色外观。
  */
-const CONTEXT_MENU_MATERIAL = { '--dsw-menu-surface-fill': 'rgba(28, 28, 28, 0.96)' }
+const CONTEXT_MENU_MATERIAL = { '--dsw-menu-surface-fill': 'var(--tm-glass-floating, rgba(28, 28, 28, 0.96))' }
 
 /** All enabled menu items share the same hover feedback; disabled switches stay inactive. */
 const CONTEXT_MENU_HOVER = {
@@ -103,9 +106,9 @@ const CONTEXT_MENU_HOVER = {
   },
 }
 
-const RED = '#ff3b30'
-const GREEN = '#30a46c'
-const UNKNOWN_COLOR = '#8a8a8a'
+const RED = '#ffaaa7'
+const GREEN = '#86facc'
+const UNKNOWN_COLOR = '#c3cde0'
 const WHALE_ASSET_ROOT = tokenMonitorUrl(TOKEN_MONITOR_WHALE_ASSET_BASE)
 /** 鲸鱼娘与扣血反馈共用后台比例；保留各自宽高比，随卡片实际宽度同比调整。 */
 const DAMAGE_REFERENCE_WIDTH_PX = 200
@@ -281,7 +284,7 @@ function fmtRecordTime(value?: number): string {
 function latencyColor(value: number | null, total: boolean): string {
   const ms = value === null || !Number.isFinite(value) || value <= 0 ? undefined : value
   const tone = latencyTone(ms, total)
-  return tone === 'good' ? '#30a46c' : tone === 'warn' ? '#eab308' : tone === 'bad' ? '#ff3b30' : UNKNOWN_COLOR
+  return tone === 'good' ? GREEN : tone === 'warn' ? '#ffdc88' : tone === 'bad' ? RED : UNKNOWN_COLOR
 }
 /** 缺失数据统一用中性灰，避免“未记录”被误读为一条正常记录。 */
 function tokenColor(value: number | null, tone: string): string {
@@ -524,8 +527,9 @@ export function BalanceWidget({
     notificationSeeded.current = false
   }, [scopeKey, billingInstalled, petInstalled, notifyInstalled])
 
-  /** 右键菜单的内联层级（见 onContextMenu 渲染处的 zIndex）。 */
-const CONTEXT_MENU_Z_INDEX = 1100
+  // The floating windows live on document.body. Keep the menu in the same
+  // stacking context so opening settings doesn't put it behind a window.
+  const CONTEXT_MENU_Z_INDEX = 1450
 
 /** 右键打开余额显示设置菜单，并限制菜单不超出视口。 */
   const onContextMenu = useCallback((event: React.MouseEvent) => {
@@ -815,7 +819,8 @@ const CONTEXT_MENU_Z_INDEX = 1100
   /** 拖拽开始：记录起点，捕获指针。 */
   const onPointerDown = useCallback((event: React.PointerEvent) => {
     if (previewOverride !== undefined) return
-    if (event.button !== 0) return
+    // A disclosure in a portal is a React descendant, but isn't part of the draggable surface.
+    if (event.button !== 0 || !event.currentTarget.contains(event.target as Node)) return
     if ((event.target as HTMLElement).closest('[role=menu]') !== null) return
     dragStart.current = { x: event.clientX, y: event.clientY, left: pos.left, top: pos.top, pointerId: event.pointerId, moved: false }
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
@@ -1339,7 +1344,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
   if (legacyRouteActive && legacyEligible !== true) return null
   const widgetHidden = modules?.pluginRemoved === true && !modules.cleanupPending
 
-  const amountColor = flash === 'red' ? RED : flash === 'green' ? GREEN : 'var(--dsh-color-accent, #4c8dff)'
+  const amountColor = flash === 'red' ? RED : flash === 'green' ? GREEN : '#96cdff'
   const shownBalance = display ?? balanceInfo?.totalBalance ?? 0
   /** 额度型供应商（如 GLM Coding Plan）只有滚动窗口，没有可展示的货币余额。 */
   const quotaOnly = balanceAvailable && (balanceInfo?.windows?.length ?? 0) > 0 && !/^[A-Z]{3}$/.test(balanceInfo?.currency ?? '')
@@ -1374,6 +1379,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
       onLostPointerCapture={cancelDrag}
     >
       <style>{floatKeyframes(damageScale)}</style>
+      {!previewOverride && (detailsOpen || billingOpen || settingsOpen || managerOpen) && <GlassLens />}
       {managerOpen && refreshModules && <ModuleManagerPanel
         snapshot={modules} refresh={refreshModules} onClose={() => setManagerOpen(false)}
         onConfigErased={(ids) => {
@@ -1383,7 +1389,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
         t={t}
       />}
       {!balanceAvailable && !usageVisible && <button type="button" className={moduleCss.anchor} onPointerDown={event => event.stopPropagation()} onClick={() => setManagerOpen(true)} aria-label={t('modulesAnchor')}>⚙</button>}
-      {contextMenu !== null && (
+      {contextMenu !== null && createPortal(
         <MenuSurface
           ref={contextMenuRef}
           role="menu"
@@ -1400,10 +1406,10 @@ const CONTEXT_MENU_Z_INDEX = 1100
             padding: 6,
             borderRadius: 'var(--dsw-radius-sm, var(--dsh-token-monitor-radius-sm))',
             ...CONTEXT_MENU_MATERIAL,
-            color: '#e8e8e8',
-            boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
+            color: '#f6faff',
+            boxShadow: 'var(--tm-glass-floating-shadow)',
             border: '1px solid rgba(255,255,255,0.12)',
-            zIndex: 1100,
+            zIndex: CONTEXT_MENU_Z_INDEX,
           }}
         >
           <div style={{ padding: '2px 8px 5px', fontSize: 11, opacity: 0.65 }}>余额显示设置</div>
@@ -1459,7 +1465,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
           </button>}
           {billingInstalled && <button type="button" role="menuitem" onClick={() => { setContextMenu(null); setBillingOpen(true) }} {...CONTEXT_MENU_HOVER} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '6px 8px', border: 0, borderRadius: 4, background: 'transparent', color: 'inherit', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}><span aria-hidden="true" style={{ width: 14, textAlign: 'center', color: '#79b8ff' }}>¥</span><span>计费规则</span></button>}
           <button type="button" role="menuitem" onClick={() => { setContextMenu(null); setManagerOpen(true) }} {...CONTEXT_MENU_HOVER} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '6px 8px', border: 0, borderRadius: 4, background: 'transparent', color: 'inherit', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}><span aria-hidden="true" style={{ width: 14, textAlign: 'center', color: '#79b8ff' }}>↻</span><span>{t('modulesTitle')}</span></button>
-        </MenuSurface>
+        </MenuSurface>, document.body
       )}
       {overviewInstalled && detailsOpen && <Suspense fallback={null}><UsageDetailsWindow
         billingInstalled={billingInstalled} t={t} onClose={() => setDetailsOpen(false)}
@@ -1468,15 +1474,15 @@ const CONTEXT_MENU_Z_INDEX = 1100
       {billingInstalled && billingOpen && <Suspense fallback={null}><BillingRulesPanel
         t={t} billingEvents={billingEvents} loadModelCatalog={loadModelCatalog} onClose={() => setBillingOpen(false)}
       /></Suspense>}
-      {notifyInstalled && settingsOpen && (
+      {notifyInstalled && settingsOpen && createPortal(
         <div
           role="dialog"
           aria-label={PRODUCT_NAME + ' ' + t('notificationSettings')}
           style={{
-            position: 'fixed', inset: 0, zIndex: 1200, display: 'grid', placeItems: 'center',
+            position: 'fixed', inset: 0, zIndex: SETTINGS_Z_INDEX, display: 'grid', placeItems: 'center',
             padding: 16, background: 'rgba(25, 20, 34, 0.24)',
           }}
-          onPointerDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}
+          onPointerDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) setSettingsOpen(false) }}
         >
           {settingsError !== undefined && settingsSnapshot === undefined
             ? (
@@ -1500,7 +1506,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
                 hostCompatApi={hostCompatApi}
               /></Suspense>
             )}
-        </div>
+        </div>, document.body
       )}
       {petInstalled && showWhaleGirl && balanceAvailable && depleted && !reviving && (
         <div
@@ -1599,7 +1605,7 @@ const CONTEXT_MENU_Z_INDEX = 1100
             >
               {anim.label !== undefined && (
                 <span style={{
-                  color: RED,
+                  color: '#ff3b30',
                   fontSize: DAMAGE_LABEL_FONT_SIZE * damageScale,
                   fontWeight: 800,
                 }}>
@@ -1671,8 +1677,8 @@ const CONTEXT_MENU_Z_INDEX = 1100
           aria-label={usageLabel}
         >
           <div data-token-monitor-token-layout={balanceAvailable ? 'stacked' : 'inline'} style={{ display: balanceAvailable ? 'grid' : 'flex', gridTemplateRows: balanceAvailable ? DATA_ROWS : undefined, gap: balanceAvailable ? 0 : DISPLAY_GAP, alignItems: 'center', justifyItems: 'center' }}>
-            <div style={{ whiteSpace: 'nowrap' }}><span style={{ color: tokenColor(usageOverview?.inputTokens ?? null, '#30c878') }}>↓ {fmtTokens(usageOverview?.inputTokens ?? null)}</span>　<span style={{ color: tokenColor(usageOverview?.outputTokens ?? null, '#9b73ff') }}>↑ {fmtTokens(usageOverview?.outputTokens ?? null)}</span></div>
-            <div style={{ color: tokenColor(usageOverview?.cacheReadTokens ?? null, '#16a8f5'), whiteSpace: 'nowrap' }}>◉ {fmtTokens(usageOverview?.cacheReadTokens ?? null)}</div>
+            <div style={{ whiteSpace: 'nowrap' }}><span style={{ color: tokenColor(usageOverview?.inputTokens ?? null, '#8bf9c1') }}>↓ {fmtTokens(usageOverview?.inputTokens ?? null)}</span>　<span style={{ color: tokenColor(usageOverview?.outputTokens ?? null, '#dbc2ff') }}>↑ {fmtTokens(usageOverview?.outputTokens ?? null)}</span></div>
+            <div style={{ color: tokenColor(usageOverview?.cacheReadTokens ?? null, '#92deff'), whiteSpace: 'nowrap' }}>◉ {fmtTokens(usageOverview?.cacheReadTokens ?? null)}</div>
           </div>
           <div style={{ display: 'grid', gridTemplateRows: DATA_ROWS, alignItems: 'center', justifyItems: 'start' }}>
             <div aria-label={'首字延迟 ' + fmtLatency(usageOverview?.firstMs ?? null)} style={{ color: latencyColor(usageOverview?.firstMs ?? null, false), borderLeft: '3px solid currentColor', paddingLeft: 7, whiteSpace: 'nowrap' }}>{fmtLatency(usageOverview?.firstMs ?? null)}</div>
@@ -1687,8 +1693,8 @@ const CONTEXT_MENU_Z_INDEX = 1100
             marginLeft: 0,
             color: isPeak ? RED : GREEN,
             textShadow: isPeak
-              ? '0 0 6px rgba(255,59,48,0.9), 0 0 14px rgba(255,59,48,0.55)'
-              : '0 0 6px rgba(48,164,108,0.9), 0 0 14px rgba(48,164,108,0.55)',
+              ? '0 0 7px rgba(255,83,83,0.46)'
+              : '0 0 7px rgba(15,215,152,0.44)',
             transition: 'color 0.3s ease, text-shadow 0.3s ease',
           }}
         >
