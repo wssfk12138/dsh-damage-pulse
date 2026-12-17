@@ -42,7 +42,7 @@ export function FeeExplanation({ row, t }: { row: DetailRow; t: DetailTranslate 
       <div className={css.feeField}><dt>{t('feeTier')}</dt><dd>{!applied ? t('unknown') : applied.tierMax === undefined ? t('feeBase') : applied.tierMax === null ? t('billingUnlimited') : applied.tierMax.toLocaleString('zh-CN')}</dd></div>
       <div className={css.feeField}><dt>{t('billingMultiplier')}</dt><dd>{value(row.modelMultiplier)}</dd></div>
       <div className={css.feeField}><dt>{t('feeRuleId')}</dt><dd>{applied?.ruleId ?? t('unknown')}</dd></div>
-      <div className={css.feeField}><dt>{t('feeTotal')}</dt><dd className={css.feeTotal}>{money(row.cost)}</dd></div>
+      <div className={css.feeField}><dt>{t(facts?.rule?.currency === 'USD' ? 'feeTotalUsd' : 'feeTotal')}</dt><dd className={css.feeTotal}>{money(row.cost)}</dd></div>
       {facts?.reason && <div className={css.feeField}><dt>{t('feeReason')}</dt><dd>{t(reasons[facts.reason] ?? 'unknown')}</dd></div>}
     </dl>
     <p className={css.feeNote}>{t('feeFrozen')} {t('feeRounding')}</p>

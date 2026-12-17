@@ -174,6 +174,21 @@ it('shows frozen fee facts in an anchored panel and leaves absent historical sub
   expect(fetcher).toHaveBeenCalledTimes(calls)
 })
 
+it('shows a frozen USD charge without marking a fixed-price request as off-peak', async () => {
+  const response = structuredClone(payload) as DetailPage
+  Object.assign(response.rows[1]!, { cost: .25, feeExplanation: {
+    rule: { currency: 'USD', mode: 'fixed' }, applied: { mode: 'fixed', rate: { input: 8, cacheHit: .4, output: 40 } },
+  } })
+  mount(response)
+  const fixed = (await screen.findByText('$0.250000')).closest('tr')!
+  expect(fixed.textContent).not.toContain(zh.valley)
+  expect(screen.getByText(zh.peak)).toBeTruthy()
+  fireEvent.pointerEnter(within(fixed).getByRole('button', { name: zh.feeDetails }))
+  const details = within(await screen.findByRole('region', { name: zh.feeDetails }))
+  expect(await details.findByText('$8 / 百万 Token')).toBeTruthy()
+  expect(details.getByText('合计（美元）').nextElementSibling?.textContent).toBe('$0.250000')
+})
+
 it('renders keyless visible output with two-line tokens, timings, exact fee and historical peak', async () => {
   mount(); await screen.findByText('¥0.012345')
   expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('false')
