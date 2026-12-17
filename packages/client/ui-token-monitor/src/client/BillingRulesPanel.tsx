@@ -105,11 +105,19 @@ function PriceFields({ title, price, onChange, t }: {
   </fieldset>
 }
 
+const week = [1, 2, 3, 4, 5, 6, 0]
+const dayPresets = [
+  { label: 'billingEveryDay', days: week },
+  { label: 'billingWeekdays', days: week.slice(0, 5) },
+  { label: 'billingWeekend', days: week.slice(5) },
+] as const
+
 function PeriodFields({ periods, onChange, t }: {
   periods: BillingModelRule['periods']
   onChange: (periods: BillingModelRule['periods']) => void
   t: DetailTranslate
 }) {
+  const dayNames = t('pickerDays').split(' ')
   const update = (index: number, patch: Partial<typeof periods[number]>) => {
     onChange(periods.map((period, i) => i === index ? { ...period, ...patch } : period))
   }
@@ -117,13 +125,22 @@ function PeriodFields({ periods, onChange, t }: {
     <h4>{t('billingPeriods')}</h4><p className={css.hint}>{t('billingPeriodHint')}</p>
     {periods.map((period, index) => <fieldset key={index} className={css.period}>
       <legend className={css.visuallyHidden}>{t('billingPeriodLabel', { index: index + 1, field: t('billingDays') })}</legend>
+      <div className={css.dayPresets}>
+        {dayPresets.map(({ label, days }) => {
+          const active = days.length === period.days.length && days.every(day => period.days.includes(day))
+          return <button type="button" key={label} aria-pressed={active}
+            onClick={() => { if (!active) update(index, { days: [...days] }) }}>{t(label)}</button>
+        })}
+        <Button className={css.icon} aria-label={t('billingDeletePeriod', { index: index + 1 })}
+          onClick={() => { onChange(periods.filter((_, i) => i !== index)) }}>×</Button>
+      </div>
       <div className={css.days}>
-        {[1, 2, 3, 4, 5, 6, 0].map(day => <label key={day} className={css.checkbox}>
+        {week.map((day, i) => <label key={day} className={css.checkbox}>
           <input type="checkbox" checked={period.days.includes(day)}
             aria-label={t('billingPeriodLabel', { index: index + 1, field: t('billingDay', { day: day || t('billingSunday') }) })}
             onChange={(event) => {
               update(index, { days: event.target.checked ? [...period.days, day] : period.days.filter(value => value !== day) })
-            }} />{t('billingDay', { day: day || t('billingSunday') })}
+            }} />{dayNames[i]}
         </label>)}
       </div>
       <div className={css.periodTimes}>
@@ -144,8 +161,6 @@ function PeriodFields({ periods, onChange, t }: {
             </select>
           </div>
         </div>)}
-        <Button className={css.icon} aria-label={t('billingDeletePeriod', { index: index + 1 })}
-          onClick={() => { onChange(periods.filter((_, i) => i !== index)) }}>×</Button>
       </div>
     </fieldset>)}
     <Button className={css.add} onClick={() => { onChange([...periods, { days: [1, 2, 3, 4, 5], start: 540, end: 720 }]) }}>
@@ -530,7 +545,7 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
           if (!['ArrowLeft', 'ArrowRight', 'Home'].includes(event.key)) return
           event.preventDefault(); setSplit(value => event.key === 'Home' ? 0.35 : Math.max(0.25, Math.min(0.6, value + (event.key === 'ArrowLeft' ? -0.025 : 0.025))))
         }} />
-      <section className={css.editor}>
+      <section className={css.editor} data-empty={tab === 'pricing' && !rule}>
         <div className={css.modes} role="tablist" aria-label={t('billingHeading')}>
           <Button role="tab" aria-selected={tab === 'pricing'} onClick={() => { setTab('pricing') }}>{t('billingPricingTab')}</Button>
           <Button role="tab" aria-selected={tab === 'balance'} onClick={() => { setTab('balance'); setScriptOpened(true); if (providerFilter) select(providerFilter) }}>{t('balanceScriptTab')}</Button>
@@ -549,7 +564,7 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
             <fieldset disabled={inherited} className={css.stack} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <BillingSourceDetails source={rule.source} t={t} />
             {currentTemplate?.rule.source && rule.source && currentTemplate.rule.source.version !== rule.source.version && <p role="status">{t('billingTemplateChanged')}</p>}
-            {templatesFailed ? <div role="alert">{t('billingTemplatesFailed')}<Button onClick={() => { void loadTemplates() }}>{t('billingRetry')}</Button></div> : <div className={css.stack}>
+            {templatesFailed ? <div role="alert">{t('billingTemplatesFailed')}<Button onClick={() => { void loadTemplates() }}>{t('billingRetry')}</Button></div> : <div className={css.templates}>
               <select aria-label={t('billingTemplatePreview')} value={chosenTemplate?.id ?? ''} onChange={(event) => { setTemplateId(event.target.value); setPreviewTemplate(undefined) }}>
                 <option value="">{t('billingNoTemplate')}</option>
                 {templateRows.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}

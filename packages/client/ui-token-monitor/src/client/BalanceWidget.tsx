@@ -20,7 +20,7 @@ import type { PropsLocale, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type { createBillingEvents } from './billingEvents.ts'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { DEFAULT_TOKEN_MONITOR_SETTINGS, type BillingSnapshot, type TokenMonitorSettingsSnapshot, type TokenMonitorSettingsPatchRequest } from '@deepseek-ai/dsh-token-monitor-contract'
-import { TOKEN_MONITOR_WHALE_ASSET_BASE } from '@deepseek-ai/dsh-token-monitor-contract'
+import { TOKEN_MONITOR_CUTE_ASSET_BASE, TOKEN_MONITOR_WHALE_ASSET_BASE } from '@deepseek-ai/dsh-token-monitor-contract'
 import { GlassLens } from './GlassLens.tsx'
 import { PRODUCT_NAME } from './branding.ts'
 import type { RouteEligibilityLoader } from './routeEligibility.ts'
@@ -109,6 +109,14 @@ const CONTEXT_MENU_HOVER = {
 const RED = '#ffaaa7'
 const GREEN = '#86facc'
 const UNKNOWN_COLOR = '#c3cde0'
+// Both the widget and its body portals share the same two local images.
+const scene = (name: 'morning' | 'moon') => JSON.stringify(tokenMonitorUrl(`${TOKEN_MONITOR_CUTE_ASSET_BASE}/usage-${name}.png`))
+const glassScenes = `
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    body { --tm-glass-scene: url(${scene('morning')}); }
+    body[data-ds-dark-theme] { --tm-glass-scene: url(${scene('moon')}); }
+  }
+`
 const WHALE_ASSET_ROOT = tokenMonitorUrl(TOKEN_MONITOR_WHALE_ASSET_BASE)
 /** 鲸鱼娘与扣血反馈共用后台比例；保留各自宽高比，随卡片实际宽度同比调整。 */
 const DAMAGE_REFERENCE_WIDTH_PX = 200
@@ -1378,7 +1386,7 @@ export function BalanceWidget({
       onPointerCancel={cancelDrag}
       onLostPointerCapture={cancelDrag}
     >
-      <style>{floatKeyframes(damageScale)}</style>
+      <style>{glassScenes}{floatKeyframes(damageScale)}</style>
       {!previewOverride && (detailsOpen || billingOpen || settingsOpen || managerOpen) && <GlassLens />}
       {managerOpen && refreshModules && <ModuleManagerPanel
         snapshot={modules} refresh={refreshModules} onClose={() => setManagerOpen(false)}

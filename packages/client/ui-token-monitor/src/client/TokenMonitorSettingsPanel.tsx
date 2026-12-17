@@ -10,7 +10,6 @@ import {
 } from 'react'
 import {
   TOKEN_MONITOR_MAX_DAILY_BUDGET_CNY,
-  TOKEN_MONITOR_CUTE_ASSET_BASE,
   type TokenMonitorSettings,
   type TokenMonitorSettingsPatch,
   type TokenMonitorSettingsPatchRequest,
@@ -19,7 +18,6 @@ import {
 import { PRODUCT_NAME } from './branding.ts'
 import { hostCompatHint, type HostCompatApi, type HostCompatStatus } from './hostCompatApi.ts'
 import { SETTINGS_Z_INDEX, useEscapeDismiss } from './useEscapeDismiss.ts'
-import { tokenMonitorUrl } from './monitorUrl.ts'
 
 import { displayProviderId } from './providerFamily.ts'
 import {
@@ -29,8 +27,6 @@ import {
   type WechatRuntimeStatus,
 } from './wechatConnectionApi.ts'
 const LocalLoginQr = lazy(() => import('./WechatLoginQr.tsx').then(module => ({ default: module.WechatLoginQr })))
-
-function cuteAsset(name: string): string { return tokenMonitorUrl(`${TOKEN_MONITOR_CUTE_ASSET_BASE}/${name}.png`) }
 
 const SETTINGS_KEYS = [
   'dailyBudgetEnabled',
@@ -238,10 +234,9 @@ function SwitchField(props: {
   )
 }
 
-function SectionTitle({ title, iconName }: { title: string; iconName?: string }): ReactNode {
+function SectionTitle({ title }: { title: string }): ReactNode {
   return (
     <div className="token-monitor-settings__section-title">
-      {iconName !== undefined && <img src={cuteAsset(iconName)} alt="" width="28" height="28" style={{ objectFit: 'contain', flex: '0 0 auto' }} />}
       <h2 style={{ margin: 0, fontSize: 15, lineHeight: 1.35 }}>{title}</h2>
     </div>
   )
@@ -662,17 +657,15 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
         .token-monitor-settings { color-scheme: var(--dsw-alias-detail-color-scheme); scrollbar-color: var(--dsw-alias-monitor-scrollbar) transparent; }
         .token-monitor-settings * { box-sizing: border-box; }
         .token-monitor-settings__head { position: sticky; top: 0; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 22px 14px; border-bottom: 1px solid var(--dsw-alias-monitor-head-border); background: var(--dsw-alias-monitor-head); overflow: hidden; }
-        .token-monitor-settings__head-copy { position: relative; z-index: 1; padding-right: 82px; }
-        .token-monitor-settings__ribbon { position: absolute; z-index: 1; top: 2px; right: 52px; width: 62px; height: 62px; object-fit: contain; opacity: .82; pointer-events: auto; }
+        .token-monitor-settings__head-copy { position: relative; z-index: 1; padding-right: 12px; }
         .token-monitor-settings__kicker { color: var(--dsw-alias-monitor-brand); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
         .token-monitor-settings__title { margin: 4px 0 0; color: var(--dsw-alias-monitor-label); font-size: 22px; line-height: 1.3; }
         .token-monitor-settings__close { position: relative; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; padding: 5px; border: 1px solid var(--dsw-alias-monitor-border); border-radius: 12px; background: var(--dsw-alias-monitor-close); cursor: pointer; }
         .token-monitor-settings__close:hover { border-color: var(--dsw-alias-monitor-focus); background: var(--dsw-alias-monitor-input); }
-        .token-monitor-settings__close img { width: 100%; height: 100%; object-fit: contain; }
+        .token-monitor-settings__close { font: 21px/1 sans-serif; color: var(--dsw-alias-monitor-label); }
         .token-monitor-settings__grid { display: grid; grid-template-columns: minmax(300px,.88fr) minmax(0,1.12fr); align-items: stretch; gap: 10px; padding: 14px 16px 10px; }
         .token-monitor-settings__section { min-width: 0; }
         .token-monitor-settings__section h2 { color: var(--dsw-alias-monitor-label); }
-        .token-monitor-settings__section h2::before { content: ""; display: inline-block; width: 5px; height: 18px; margin-right: 7px; vertical-align: -3px; border-radius: 5px; background: var(--dsw-alias-monitor-heading-gradient); }
         .token-monitor-settings__section-title { display: flex; align-items: center; gap: 9px; min-height: 28px; margin-bottom: 7px; }
         .token-monitor-settings__fixed-note { margin: 9px 0 2px; padding: 8px 10px; border: 1px dashed var(--dsw-alias-monitor-note-border); border-radius: 10px; background: var(--dsw-alias-monitor-note); color: var(--dsw-alias-monitor-muted); font-size: 11px; line-height: 1.5; }
         .token-monitor-settings__left-stack { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
@@ -683,7 +676,7 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
         .token-monitor-settings__subgroup { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--dsw-alias-monitor-separator); }
         .token-monitor-settings__budget { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; padding: 3px 0 3px 14px; }
         .token-monitor-settings__budget-row { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-        .token-monitor-settings__budget-input { width: 76px; height: 22px; min-height: 22px; padding: 1px 7px; border: 1px solid var(--dsw-alias-monitor-border); border-radius: 7px; outline: none; background: var(--dsw-alias-monitor-input); color: var(--dsw-alias-monitor-label); font: 600 12px/18px ui-sans-serif,system-ui,sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
+        .token-monitor-settings__budget-input { width: 76px; height: 28px; min-height: 28px; padding: 2px 7px; border: 1px solid var(--dsw-alias-monitor-button-border); border-radius: 7px; outline: none; background: var(--dsw-alias-monitor-input); color: var(--dsw-alias-monitor-label); font: 600 13px/18px ui-sans-serif,system-ui,sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
         .token-monitor-settings__budget-input:focus { border-color: var(--dsw-alias-monitor-brand); box-shadow: 0 0 0 3px var(--dsw-alias-monitor-focus-ring); }
         .token-monitor-settings__wechat { width: 100%; min-width: 0; margin-top: 6px; padding: 8px; border: 1px solid var(--dsw-alias-monitor-wechat-border); border-radius: 12px; background: var(--dsw-alias-monitor-wechat); overflow: hidden; }
         .token-monitor-settings__wechat-status { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
@@ -704,16 +697,15 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
         .token-monitor-settings button[role="switch"] { flex-basis: 46px; }
         .token-monitor-settings__footer { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 9px; padding: 9px 20px 11px; border-top: 1px solid var(--dsw-alias-monitor-soft-border); background: var(--dsw-alias-monitor-footer); }
         .token-monitor-settings__footer-message { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-        @media (max-width: 719px) { .token-monitor-settings { width: min(560px,calc(100vw - 24px)) !important; } .token-monitor-settings__grid { grid-template-columns: 1fr; } .token-monitor-settings__wechat-actions-short, .token-monitor-settings__wechat-actions-long { grid-template-columns: 1fr; } .token-monitor-settings__wechat-refresh { min-width: 0; } .token-monitor-settings__head-copy { padding-right: 64px; } .token-monitor-settings__ribbon { right: 46px; opacity: .55; } }
+        @media (max-width: 719px) { .token-monitor-settings { width: min(560px,calc(100vw - 24px)) !important; } .token-monitor-settings__grid { grid-template-columns: 1fr; } .token-monitor-settings__wechat-actions-short, .token-monitor-settings__wechat-actions-long { grid-template-columns: 1fr; } .token-monitor-settings__wechat-refresh { min-width: 0; } }
       `}</style>
 
       <header className="token-monitor-settings__head">
-        <img className="token-monitor-settings__ribbon" src={cuteAsset('cute-decoration-ribbon')} alt="" />
         <div className="token-monitor-settings__head-copy">
           <h1 className="token-monitor-settings__title">{props.title}</h1>
         </div>
         <button type="button" className="token-monitor-settings__close" aria-label="关闭监控设置" onClick={requestClose}>
-          <img src={cuteAsset('cute-icon-close')} alt="" />
+          ×
         </button>
       </header>
 
@@ -729,7 +721,7 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
         <div className="token-monitor-settings__left-stack">
           <section className="token-monitor-settings__section" style={SECTION} aria-labelledby="rules-settings-title">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div id="rules-settings-title"><SectionTitle iconName="cute-icon-warning" title="提醒规则" /></div>
+              <div id="rules-settings-title"><SectionTitle title="提醒规则" /></div>
               {props.loadProvider && <select aria-label="提醒供应商" value={provider} disabled={saveState === 'saving' || switchingProvider} onChange={(event) => { void selectProvider(event.target.value) }} style={{ maxWidth: '48%', minWidth: 0, color: 'inherit', background: 'var(--dsw-alias-monitor-button)', border: '1px solid var(--dsw-alias-monitor-button-border)', borderRadius: 8, padding: '4px 6px', font: 'inherit', fontSize: 12 }}>
                 {[...new Set(['deepseek-official', ...(props.providers ?? [])].map(displayProviderId))].map(id => <option key={id} value={id}>{id === 'deepseek-official' ? 'DeepSeek' : id}</option>)}
               </select>}
@@ -777,7 +769,7 @@ export function TokenMonitorSettingsPanel(props: TokenMonitorSettingsPanelProps)
         </div>
 
         <section className="token-monitor-settings__section token-monitor-settings__section--notification" style={SECTION} aria-labelledby="notification-settings-title">
-          <div id="notification-settings-title"><SectionTitle iconName="cute-icon-notification" title="通知渠道" /></div>
+          <div id="notification-settings-title"><SectionTitle title="通知渠道" /></div>
           {props.petInstalled !== false && <SwitchField id="whale-bubble-enabled" label="鲸鱼娘通知气泡" checked={draft.whaleBubbleEnabled} disabled={switchingProvider} onChange={(value) => { applySwitch('whaleBubbleEnabled', value) }} />}
           {wechatInstalled && <>
             <SwitchField id="wechat-notifications-enabled" label="微信通知" checked={draft.wechatNotificationsEnabled} disabled={switchingProvider} onChange={(value) => { applySwitch('wechatNotificationsEnabled', value) }} />

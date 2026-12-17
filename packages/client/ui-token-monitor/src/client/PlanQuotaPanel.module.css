@@ -26,7 +26,7 @@
 .status { color: var(--dsw-alias-detail-muted); font-size: 11px; text-align: center; }
 .error { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; color: var(--dsw-alias-detail-error); font-size: 11px; text-align: center; }
 
-.panel .provider { background: var(--tm-glass-card); border-color: var(--tm-glass-stroke); box-shadow: var(--tm-glass-soft); }
+.panel .provider { background: var(--tm-glass-coast); border-color: var(--tm-glass-stroke); box-shadow: var(--tm-glass-soft); }
 .provider .bar { background: var(--tm-glass-rule); box-shadow: inset 0 1px 2px #13295933; }
 .provider .barFill:not([data-level=warn],[data-level=high],[data-level=unknown]) { background: linear-gradient(100deg,#3669d3,#49b1e6); }
-.provider .providerPlan { background: var(--tm-glass-thin); }
+.provider .providerPlan { background: var(--tm-glass-sky); }

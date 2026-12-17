@@ -1,16 +1,16 @@
 .window { position: fixed; z-index: 1300; display: flex; flex-direction: column; pointer-events: auto; user-select: text; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 0; box-shadow: var(--dsw-elevation-prominent); border-radius: var(--dsw-radius-lg, var(--dsh-token-monitor-radius-lg)); overflow: hidden; font: 13px/1.5 sans-serif; font-variant-numeric: tabular-nums; }
 .title { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; cursor: grab; touch-action: none; background: var(--dsw-alias-bg-layer-3); }
-.actions, .filters, .tabs, .quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.filters { padding: 10px 14px 0; }
+.actions, .filters, .tabs, .quick, .presets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filters { padding: 9px 12px; }
 .contentScroll { overflow: auto; flex: 1; min-height: 100px; --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2); }
 .top { min-height: 60px; }
 .controls { min-width: 0; }
 .title, .hint, .footer { flex-shrink: 0; }
 .filters label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .filters input { width: 190px; max-width: 100%; }
-.filters > button, .filters > .quick { align-self: flex-end; margin-bottom: 1px; }
-.quick { margin-left: auto; }
-.tabs { padding: 12px 14px; }
+.filters > button, .filters > .quick, .filters > .presets { align-self: flex-end; }
+.quick, .presets { margin-left: auto; }
+.tabs { padding: 10px 0 8px; }
 .hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); padding: 0 14px 8px; }
 .scroll { min-height: 100px; }
 .table { width: 100%; min-width: 950px; border-collapse: collapse; }
@@ -52,6 +52,12 @@
 .window[data-compact="true"] .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 4px; }
 .window[data-compact="true"] .footer { gap: 4px 8px; padding: 6px 12px; font-size: 11px; line-height: 16px; }
 .window[data-compact="true"] .footer label { margin-right: auto; }
+@container (max-width: 480px) {
+  .window[data-compact="true"] .footer {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 3px 8px;
+  }
+  .window[data-compact="true"] .footer > span { grid-row: 2; grid-column: 1 / -1; text-align: right; }
+}
 .window[data-compact="true"] .title { padding: 8px 12px; }
 .window[data-compact="true"] .actions { gap: 2px; flex-wrap: nowrap; }
 .window[data-short="true"] .hint { display: none; }
@@ -105,20 +111,157 @@
 
 .serviceMark + .serviceMark { margin-top: 3px; }
 
-.window { --dsw-alias-interactive-bg-hover: var(--tm-glass-hover); }
-.window .title { background: linear-gradient(105deg,var(--tm-glass-thin),transparent 90%); box-shadow: inset 0 -1px var(--tm-glass-rule); }
-.controls, .hint, .scroll, .footer { background-color: var(--tm-glass-reading); }
-.footer { box-shadow: inset 0 1px var(--tm-glass-rule); }
-.table th { background: var(--tm-glass-popup); backdrop-filter: var(--tm-glass-blur); }
-.table td { background-color: var(--tm-glass-thin); }
-.window .table tr:hover td { background-color: var(--tm-glass-hover); }
-.window .select, .filters label > span:has(input), .window .tabs button, .window .quick button {
-  color: var(--dsw-alias-detail-label); background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft);
-  border-color: var(--tm-glass-rule);
+/* Section boundaries are independent of the wallpaper and the user's column selection. */
+.window {
+  --dsw-alias-interactive-bg-hover: var(--tm-glass-hover);
+  --surface: rgba(246,250,255,.83);
+  --control: rgba(255,255,255,.86);
+  --time-row: rgba(195,219,255,.37);
+  --control-edge: #adc5e6;
+  --header: #d9e8fc;
+  --header-edge: #98b6dc;
+  --accent: #144ca4;
+  --rest: #405777;
+  --row: rgba(249,252,255,.83);
+  --alternate: rgba(235,243,255,.85);
+  container-type: inline-size;
 }
-.filters label > span input { color: inherit; background: transparent; }
-.filters input::placeholder { color: var(--dsw-alias-detail-muted); }
-.window .quick button:enabled:hover, .window .tabs button:hover { background-color: var(--tm-glass-hover); }
+body[data-ds-dark-theme] .window {
+  --surface: rgba(15,29,62,.79);
+  --control: rgba(13,27,58,.82);
+  --time-row: rgba(108,156,238,.15);
+  --control-edge: #546f9f;
+  --header: #304c7b;
+  --header-edge: #6687b7;
+  --accent: #b8daff;
+  --rest: #c8d9f1;
+  --row: rgba(17,32,64,.83);
+  --alternate: rgba(24,43,82,.83);
+}
+
+/* The title keeps a thin strip of sea visible when the overview scrolls away. */
+.window .title {
+  position: relative; isolation: isolate; background: var(--tm-glass-thin);
+  box-shadow: inset 0 -1px var(--tm-glass-rule);
+}
+.title::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--tm-glass-scene, none) 0 55% / 165% auto no-repeat;
+  mask-image: linear-gradient(90deg, transparent 1%, black 31% 54%, transparent 86%);
+  opacity: .24;
+}
+body[data-ds-dark-theme] .title::before { background-position-y: 46%; opacity: .32; }
+.window .title strong { font-size: 15px; letter-spacing: .02em; }
+.title .actions button { color: var(--dsw-alias-detail-label); }
+.title .actions button:hover { background: var(--control); }
+
+.controls { padding: 10px 14px 0; }
+.controls, .hint { background: var(--surface); }
+.controls .filters {
+  position: relative; gap: 8px; border-radius: 0 0 13px 13px;
+  background: var(--tm-glass-coast), var(--tm-glass-thin);
+  box-shadow: inset 1px 0 var(--tm-glass-rule), inset -1px -1px var(--tm-glass-rule);
+}
+.controls .filters:first-child {
+  border-radius: 13px 13px 0 0; background: linear-gradient(var(--time-row),var(--time-row)), var(--tm-glass-sky);
+  box-shadow: inset 0 0 0 1px var(--tm-glass-rule), inset 0 2px var(--tm-glass-stroke);
+}
+.filters label { font-weight: 600; color: var(--dsw-alias-detail-label); gap: 4px; }
+.window .select, .filters label > span:has(input), .window .quick button {
+  color: var(--dsw-alias-detail-label); background: var(--control);
+  border-color: var(--control-edge); box-shadow: inset 0 0 0 .7px var(--control-edge), 0 1px 3px #24497c0b;
+}
+.filters label > span input { color: inherit; background: transparent; font-weight: 400; }
+.filters input::placeholder { color: var(--rest); opacity: 1; }
+.filters label[data-unbounded] { position: relative; }
+.filters label[data-unbounded]:not(:focus-within) input::-webkit-datetime-edit { opacity: 0; }
+.filters label[data-unbounded]:not(:focus-within)::after {
+  content: attr(data-unbounded); position: absolute; bottom: 6px; left: 10px;
+  pointer-events: none; font-weight: 400; color: var(--rest);
+}
+.window .filters button.apply:disabled { opacity: .58; cursor: not-allowed; }
+.filters label > span:has(input[role=combobox]) { position: relative; }
+.filters input[role=combobox] { box-sizing: border-box; padding-right: 18px; }
+.filters label > span:has(input[role=combobox])::after {
+  content: ""; position: absolute; pointer-events: none;
+  top: calc(50% - 5px); right: 12px; width: 6px; height: 6px;
+  border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.filters label > span:has(input[role=combobox][aria-expanded=true])::after { top: calc(50% - 2px); transform: rotate(225deg); }
+.window .filters .apply {
+  background: var(--control); color: var(--accent); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--control-edge), var(--tm-glass-soft);
+}
+.window .filters .apply[aria-current=true], .window .quick button[aria-expanded=true] {
+  background: var(--dsw-alias-monitor-accent-gradient); color: white;
+}
+.window .presets {
+  background: var(--tm-glass-rule); padding: 3px; gap: 2px; border-radius: 18px;
+  box-shadow: inset 0 1px 2px #11274414;
+}
+.window .presets button {
+  padding-inline: 11px; min-height: 27px; color: var(--dsw-alias-detail-label); font-weight: 550;
+  border-radius: 15px; background: transparent; box-shadow: none;
+}
+.window .quick { gap: 6px; }
+.window .quick button, .window .filters .apply {
+  height: 32px; min-height: 32px; padding-inline: 10px; font-size: 13px; border-radius: 8px;
+  display: inline-flex; justify-content: center; align-items: center; gap: 5px; border: 0;
+}
+
+.window .quick button:enabled:hover, .window .filters .apply:enabled:hover,
+.window .presets button:not([aria-pressed=true]):hover { background-color: var(--tm-glass-field); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.window .tabs { gap: 5px; }
+.window .tabs button {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
+  min-height: 28px; padding-inline: 12px; border-radius: 8px;
+  background: transparent; color: var(--rest); box-shadow: none;
+}
+.window .tabs button[aria-pressed=false]:hover { background: var(--tm-glass-hover); }
+.window .tabs button:nth-child(2)[aria-pressed=true] { background: linear-gradient(162deg, #be4666, #9f2152); color: #fff; }
+.window .tabs label { display: flex; align-items: center; gap: 4px; }
+.window .tabs select { margin-left: 6px; }
+.window .hint { color: var(--rest); }
+
+/* The header is opaque across every column. Repeating the horizontal
+   pane gradient per cell would cause the visible seams under the labels. */
+.window .table th {
+  font-weight: 650; white-space: nowrap; color: var(--dsw-alias-detail-label);
+  background: var(--header); box-shadow: inset 0 1px var(--control-edge), inset 0 -1px var(--header-edge);
+}
+.table th + th::before {
+  content: ""; position: absolute; left: 0; top: 24%; height: 52%; width: 1px; background: var(--header-edge);
+}
+
+.window .table td { background: var(--row); border-color: var(--tm-glass-rule); }
+.window .table tr:nth-child(even) td { background: var(--alternate); }
+.window .table tbody tr:hover td { background: var(--header); }
+.window .footer {
+  background: var(--surface); box-shadow: inset 0 1px var(--header-edge);
+}
+@container (max-width: 1010px) {
+  .window .quick button, .window .filters .apply { padding-inline: 8px; }
+
+}
+@container (max-width: 760px) {
+  .window .filters > label { flex: 1 0 min(170px, 100%); }
+  .window .filters label input { width: 100%; min-width: 0; }
+  .window .filters .presets, .window .filters .quick { margin-left: 0; }
+  .window .presets button { padding-inline: 7px; }
+  .window .presets { border-radius: 13px; }
+  .window .controls { padding-inline: 10px; }
+  .window .title::before { mask-image: linear-gradient(90deg,transparent 10%,black 38%,transparent 76%); opacity: .13; }
+}
+@container (max-width: 365px) {
+  .window .filters { padding-inline: 8px; }
+  .window .presets button { padding-inline: 5px; }
+  .window .title strong { font-size: 13px; }
+}
+@media (forced-colors:active),(prefers-reduced-transparency:reduce) {
+  .title::before { display: none; }
+  .window .presets button[aria-pressed=true], .window .tabs button[aria-pressed=true] { outline: 2px solid currentColor; }
+}
 .window .select { min-inline-size: 54px; min-block-size: 32px; }
 .window .tabs select { min-inline-size: 86px; }
 .window .filters label > span:focus-within { outline: 2px solid var(--dsw-alias-monitor-focus); }

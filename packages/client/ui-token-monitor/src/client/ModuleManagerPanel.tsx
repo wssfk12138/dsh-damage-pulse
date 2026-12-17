@@ -1,20 +1,17 @@
 import { useId, useRef, useState, useEffect } from 'react'
 import type { ModuleRestorePlan, ModuleSnapshot, ModuleUpdateStatus } from '@deepseek-ai/dsh-token-monitor-contract'
-import { TOKEN_MONITOR_CUTE_ASSET_BASE } from '@deepseek-ai/dsh-token-monitor-contract'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DetailKey, DetailTranslate } from './detail-locales.ts'
 import { moduleApi } from './moduleApi.ts'
 import { ManagerCommunityIcon } from './ModuleManagerIcons.tsx'
-import { tokenMonitorUrl } from './monitorUrl.ts'
 import css from './ModuleManagerPanel.module.css'
 
-const asset = (name: string) => tokenMonitorUrl(`${TOKEN_MONITOR_CUTE_ASSET_BASE}/${name}.png`)
-const labels: Record<string, [DetailKey, DetailKey, string]> = {
-  pet: ['modulesPet', 'modulesPetDescription', 'warning'],
-  overview: ['modulesOverview', 'modulesOverviewDescription', 'warning'],
-  notify: ['modulesNotify', 'modulesNotifyDescription', 'notification'],
-  billing: ['modulesBilling', 'modulesBillingDescription', 'settings'],
-  wechat: ['modulesWechat', 'modulesWechatDescription', 'notification'],
+const labels: Record<string, [DetailKey, DetailKey]> = {
+  pet: ['modulesPet', 'modulesPetDescription'],
+  overview: ['modulesOverview', 'modulesOverviewDescription'],
+  notify: ['modulesNotify', 'modulesNotifyDescription'],
+  billing: ['modulesBilling', 'modulesBillingDescription'],
+  wechat: ['modulesWechat', 'modulesWechatDescription'],
 }
 function Trash() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg> }
 
@@ -115,7 +112,7 @@ export function ModuleManagerPanel({ snapshot, refresh, onClose, onConfigErased,
         onClick={event => event.stopPropagation()}
         onContextMenu={event => event.stopPropagation()}
       >
-        <header className={css.head}><img className={css.ribbon} src={asset('cute-decoration-ribbon')} alt="" /><h1>{t('modulesTitle')}</h1><button type="button" className={css.close} aria-label={t('modulesClose')} disabled={busy} onClick={onClose}><img src={asset('cute-icon-close')} alt="" /></button></header>
+        <header className={css.head}><h1>{t('modulesTitle')}</h1><button type="button" className={css.close} aria-label={t('modulesClose')} disabled={busy} onClick={onClose}>×</button></header>
         <div className={css.body}>
           <div className={css.version}><div className={css.versionCopy}><span>{t('modulesVersion')} <strong>{snapshot ? `v${snapshot.version}` : '—'}</strong></span><span id={`${id}-module-update-status`} className={css.updateState} role="status">{snapshot?.restartRequired ? t('modulesRestart') : update ? !update.compatible ? t('modulesNoPackage') : t('modulesLatest', { version: update.latestVersion }) : t('modulesUnchecked')}</span></div>
             <div className={css.updateActions}>
@@ -130,7 +127,7 @@ export function ModuleManagerPanel({ snapshot, refresh, onClose, onConfigErased,
           <div className={css.grid}>{snapshot?.modules.map((module) => {
             const removed = module.status !== 'installed', pending = module.status === 'pending-delete', copy = labels[module.id]
             const status: DetailKey = module.status === 'pending-delete' ? 'modulesPending' : module.status === 'unavailable' ? 'modulesUnavailable' : removed ? 'modulesBlocked' : 'modulesInstalled'
-            return <section key={module.id} className={`${css.row} ${removed ? css.blocked : ''}`}><div className={css.copy}><h2><img src={asset(`cute-icon-${copy?.[2] ?? 'settings'}`)} alt="" />{name(module.id)}</h2>{copy && <p>{t(copy[1])}</p>}</div><div className={css.status}><strong>{t(status)}</strong><button type="button" className={`${css.button} ${removed ? '' : `${css.danger} ${css.trash}`}`} disabled={busy || snapshot.restartRequired || snapshot.pluginRemoved} aria-label={`${t(pending ? 'modulesRetry' : removed ? 'modulesRestore' : 'modulesUninstall')} ${name(module.id)}`} title={`${t(pending ? 'modulesRetry' : removed ? 'modulesRestore' : 'modulesUninstall')} ${name(module.id)}`} onClick={() => { if (pending) askUninstall(module.id); else if (removed) void run(async () => { const plan = await api.plan(module.id); if (active.current) setRestore(plan) }); else askUninstall(module.id) }}>{pending ? <Trash /> : removed ? t('modulesRestore') : <Trash />}</button></div></section>
+            return <section key={module.id} className={`${css.row} ${removed ? css.blocked : ''}`}><div className={css.copy}><h2>{name(module.id)}</h2>{copy && <p>{t(copy[1])}</p>}</div><div className={css.status}><strong>{t(status)}</strong><button type="button" className={`${css.button} ${removed ? '' : `${css.danger} ${css.trash}`}`} disabled={busy || snapshot.restartRequired || snapshot.pluginRemoved} aria-label={`${t(pending ? 'modulesRetry' : removed ? 'modulesRestore' : 'modulesUninstall')} ${name(module.id)}`} title={`${t(pending ? 'modulesRetry' : removed ? 'modulesRestore' : 'modulesUninstall')} ${name(module.id)}`} onClick={() => { if (pending) askUninstall(module.id); else if (removed) void run(async () => { const plan = await api.plan(module.id); if (active.current) setRestore(plan) }); else askUninstall(module.id) }}>{pending ? <Trash /> : removed ? t('modulesRestore') : <Trash />}</button></div></section>
           })}</div>
           <section className={`${css.row} ${css.whole}`}><h2>{t('modulesWhole')}</h2><button type="button" className={`${css.button} ${css.danger} ${css.trash}`} aria-label={t('modulesWhole')} title={t('modulesWhole')} disabled={busy || !snapshot || snapshot.restartRequired} onClick={() => askUninstall('plugin')}><Trash /></button></section>
         </div>

@@ -23,7 +23,7 @@ import { tokenMonitorUrl } from './monitorUrl.ts'
 interface Filters {
   provider: string
   tab: string
-  range: string
+  range: UsageSummaryRange
   model: string
   project: string
   session: string
@@ -34,7 +34,18 @@ interface Filters {
   from: string
   to: string
 }
-const initialFilters = (): Filters => ({ provider: '', tab: 'usage', range: 'today', model: '', project: '', session: '', errorType: '', cancelled: false, size: 20, from: beijingDateTime(Date.now()).slice(0, 10) + 'T00:00:00', to: beijingDateTime(Date.now()) })
+// Mirror the server's Beijing calendar boundaries when a preset is explicitly
+// chosen. Background refreshes must never overwrite a date being edited.
+function presetDates(range: UsageSummaryRange) {
+  const now = Date.now()
+  const daysBack = range === '30d' ? 29 : range === '7d' ? 6 : range === 'yesterday' ? 1 : 0
+  const first = beijingDateTime(now - daysBack * 86_400_000).slice(0, 10)
+  return {
+    from: range === 'all' ? '' : first + 'T00:00:00',
+    to: range === 'yesterday' ? first + 'T23:59:59' : beijingDateTime(now),
+  }
+}
+const initialFilters = (): Filters => ({ provider: '', tab: 'usage', range: 'today', model: '', project: '', session: '', errorType: '', cancelled: false, size: 20, ...presetDates('today') })
 const geometryKey = 'token-monitor.details.geometry.v1'
 const initialRect = { x: 40, y: 60, width: 1100, height: 650 }
 /** Height the portaled column list may grow to before it scrolls (see .menuSurface). */
@@ -64,7 +75,7 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     invalidTime = !Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < from
     params.set('from', String(from)); params.set('to', String(to + 999))
   }
-  const usage = useUsageRefresh(usageSummaryUrl(filters.range as UsageSummaryRange, filters.provider, appliedCustom), invalidTime ? undefined : tokenMonitorUrl('/api/token-monitor/details?' + params), page > 1, refresh)
+  const usage = useUsageRefresh(usageSummaryUrl(filters.range, filters.provider, appliedCustom), invalidTime ? undefined : tokenMonitorUrl('/api/token-monitor/details?' + params), page > 1, refresh)
   const { data, loading } = usage.details
   const error: DetailKey | undefined = invalidTime ? 'invalidTime' : usage.details.error
   useEffect(() => { if (data) snapshot.current = data.snapshot }, [data])
@@ -177,8 +188,13 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     const from = parseBeijing(dates.from), to = parseBeijing(dates.to)
     setAppliedCustom(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to >= from ? { from, to: to + 999 } : undefined)
   }
-  /** 快捷时间范围只改共享 range，自定义窗口随之下线，避免概览继续用旧起止时间。 */
-  const changeRange = (range: string) => { change({ range }); setAppliedCustom(undefined) }
+  const changeRange = (range: UsageSummaryRange) => {
+    change({ range })
+    setDates(presetDates(range))
+    setAppliedCustom(undefined)
+  }
+  const unbounded = filters.range === 'all' && !dates.from
+  const customActive = !!appliedCustom && dates.from === filters.from && dates.to === filters.to
   const resetFilters = () => {
     if (!window.confirm(t('resetConfirm'))) return
     const next = initialFilters()
@@ -286,13 +302,17 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     </div>
     <div className={styles.contentScroll}>
       <div className={styles.top}>
-        <UsageOverview billingInstalled={billingInstalled} t={t} compact={shown.width < 750} range={filters.range === 'custom' ? 'custom' : filters.range as UsageSummaryRange} appliedCustom={filters.range === 'custom' ? appliedCustom : undefined} provider={filters.provider} providers={data?.providers ?? []} onProviderChange={(provider) => { change({ provider, model: '' }) }} onRangeChange={changeRange} refresh={{ state: usage.summary, onRefresh: reload }} />
+        <UsageOverview showPresets={!showFilters} billingInstalled={billingInstalled} t={t} compact={shown.width < 750} range={filters.range} appliedCustom={filters.range === 'custom' ? appliedCustom : undefined} provider={filters.provider} providers={data?.providers ?? []} onProviderChange={(provider) => { change({ provider, model: '' }) }} onRangeChange={changeRange} refresh={{ state: usage.summary, onRefresh: reload }} />
         <div className={styles.controls} hidden={!showFilters}>
-          <div className={styles.filters}>
-            <label>{t('from')}<DateInput t={t} label={t('from')} value={dates.from} change={from => setDates(value => ({ ...value, from }))} /></label>
+          <div className={styles.filters} role="group" aria-label={t('time')}>
+            <label data-unbounded={unbounded ? t('noStart') : undefined}>{t('from')}<DateInput t={t} label={t('from')} value={dates.from} change={from => setDates(value => ({ ...value, from }))} /></label>
             <label>{t('to')}<DateInput t={t} label={t('to')} value={dates.to} change={to => setDates(value => ({ ...value, to }))} /></label>
-            <Button variant="outline" onClick={applyCustom}>{t('apply')}</Button>
-            <div className={styles.quick}>{(['all', '30d', '7d', 'yesterday', 'today'] as const).map(range => <Pill key={range} active={filters.range === range} onClick={() =>{  changeRange(range) }}>{t(range)}</Pill>)}</div>
+            <Button variant="outline" className={styles.apply} disabled={unbounded} aria-current={customActive ? 'true' : undefined} onClick={applyCustom}>{t('apply')}</Button>
+            <div className={styles.presets} role="group" aria-label={t('overviewRange')}>
+              {(['all', '30d', '7d', 'yesterday', 'today'] as const).map(range =>
+                <Pill key={range} active={filters.range === range} aria-pressed={filters.range === range}
+                  onClick={() => changeRange(range)}>{t(range)}</Pill>)}
+            </div>
           </div>
           <div className={styles.filters}>
             <label>{t('model')}<FilterInput placeholder={t('allModels')} value={filters.model} options={data?.models ?? []} change={model => change({ model })} /></label>
@@ -314,18 +334,21 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
                   : detailColumns.filter(key => key === id || value.includes(key)))
               }} /></span><Button variant="ghost" onClick={resetFilters}>{t('reset')}</Button></div>
           </div>
-          <div className={styles.tabs}><Pill active={filters.tab === 'usage'} onClick={() =>{  change({ tab: 'usage' }) }}>{t('usage')}</Pill><Pill active={filters.tab === 'errors'} onClick={() =>{  change({ tab: 'errors' }) }}>{t('errors')}</Pill>
+          <div className={styles.tabs}>
+            {(['usage', 'errors'] as const).map(tab =>
+              <Pill key={tab} active={filters.tab === tab} aria-pressed={filters.tab === tab}
+                onClick={() => change({ tab })}>{t(tab)}</Pill>)}
             {filters.tab === 'errors' && <><select className={styles.select} aria-label={t('errorType')} value={filters.errorType} onChange={(event) =>{  change({ errorType: event.target.value }) }}><option value="">{t('allErrors')}</option>{errorKeys.map(key => <option key={key} value={key}>{errorLabel(key, t)}</option>)}</select><label><input type="checkbox" checked={filters.cancelled} onChange={(event) =>{  change({ cancelled: event.target.checked }) }} />{t('cancelled')}</label></>}
           </div>
         </div>
       </div>
-      <div className={styles.hint}>{t('scope')} · {data && t('captured', { time: beijingDateTime(data.capturedAt).replace('T', ' ') })}</div>
+      <div className={styles.hint}>{t('scope')}{data && ' · ' + t('captured', { time: beijingDateTime(data.capturedAt).replace('T', ' ') })}</div>
       {page > 1 && <div className={styles.hint} role="status">{t('historicalSnapshot')}</div>}
       <div className={styles.scroll} aria-busy={loading}>
         {error && <div role="alert" className={styles.message}>{t(error)}{data && ' · ' + t('staleData')}</div>}
         {!data ? (loading ? <div role="status" className={styles.message}>{t('loading')}</div> : !error && <div className={styles.message}>{t('empty')}</div>) : !data.rows.length ? <div className={styles.message}>{t('empty')}</div> :
           <table className={styles.table}><thead><tr>{visibleColumns.map(key =>
-            <th key={key} title={key === 'latency' ? t('timingHint') : undefined}>{t(key)}</th>)}</tr></thead>
+            <th key={key} scope="col" title={key === 'latency' ? t('timingHint') : undefined}>{t(key)}</th>)}</tr></thead>
           <tbody>{data.rows.map(row => <tr key={row.id}>{visibleColumns.map(key =>
             <td key={key} data-column={key}>{cell(row, key)}</td>)}</tr>)}</tbody></table>}
       </div>

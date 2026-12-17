@@ -68,7 +68,7 @@
 .panel .model { display: grid; gap: 3px; width: 100%; height: auto; padding: 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; border: 0.5px solid var(--dsw-alias-border-l2); }
 .model small { color: var(--dsw-alias-detail-muted); }
 .multiplier { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
-.modes, .days { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.modes { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .stack { display: grid; gap: 8px; min-width: 0; }
 .priceRow, .tierRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; min-width: 0; border: 0; padding: 0; margin: 0; }
 .cacheWrite { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
@@ -77,7 +77,7 @@
 .tierRow { grid-template-columns: repeat(4, minmax(0, 1fr)) 32px; }
 .priceRow label, .tierRow label, .periodTimes label { display: grid; grid-template-rows: 1fr 32px; align-self: stretch; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .period { min-width: 0; margin: 0; padding: 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm, var(--dsh-token-monitor-radius-sm)); }
-.periodTimes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 32px; gap: 8px; align-items: end; }
+.periodTimes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .timeSelect { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 2px; align-items: center; margin-top: 4px; }
 .timeSelect select { padding-inline: 2px; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -92,14 +92,14 @@
 .source a { color: var(--dsw-alias-detail-brand); text-decoration: underline; }
 @container (max-width: 420px) { .tierRow { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 8px; } .tierRow > button { justify-self: end; grid-column: 2; } }
 
-.panel .sidebar, .panel .editor, .panel .period, .source.source {
-  background: var(--tm-glass-card), var(--tm-glass-thin);
+.panel .sidebar, .panel .editor, .panel .period, .source.source, .panel .tierRow, .panel .priceRow {
+  background: var(--tm-glass-coast), var(--tm-glass-thin);
   border-color: var(--tm-glass-stroke); box-shadow: var(--tm-glass-soft);
 }
 .panel .divider { background: var(--tm-glass-rule); }
 .panel .editor, .panel .sidebar { scroll-padding: 10px; overscroll-behavior: contain; }
-.panel .model:not([aria-pressed="true"]) { background: var(--tm-glass-thin); border-color: var(--tm-glass-rule); }
-.panel .model:hover, .panel .providerOption:hover { background-color: var(--tm-glass-hover); }
+.panel .model:not([aria-pressed="true"]) { background: var(--tm-glass-sky); border-color: var(--tm-glass-rule); }
+.panel .model:hover, .panel .providerOption:hover { box-shadow: inset 0 0 0 1px var(--dsw-alias-detail-brand); }
 .panel :is(input:not([type="checkbox"]),select,.scriptEditor,.providerTrigger) {
   background: var(--tm-glass-field); border-color: var(--tm-glass-rule);
   box-shadow: inset 0 1px 2px #1835540d, 0 1px 1px var(--tm-glass-stroke);
@@ -111,12 +111,77 @@
 .panel .timeSelect select { gap: 2px; font-variant-numeric: tabular-nums; }
 .panel .timeSelect select::picker(select) { min-width: 75px; }
 .editor .stack > select::picker(select) { min-width: min(anchor-size(width), calc(100vw - 16px)); }
-.panel .tierRow { border-radius: 8px; background: var(--tm-glass-thin); box-shadow: 0 0 0 3px var(--tm-glass-thin); }
+.panel .tierRow, .panel .priceRow { border-radius: 11px; padding: 10px; }
+.panel .priceRow strong { color: var(--dsw-alias-detail-brand); }
 .source dt { color: var(--dsw-alias-detail-muted); }
 .source summary { line-height: 1.5; }
 .source dd { min-width: 0; }
-@container (max-width: 360px) {
-  .period .periodTimes { grid-template-columns: minmax(0,1fr) 32px; }
-  .periodTimes > div { grid-column: 1; }
-  .periodTimes > button { grid-column: 2; grid-row: 2; }
+/* Keep the editor readable while the split handle moves. */
+.panel .header strong { font-size: 16px; }
+.panel .sidebar, .panel .editor {
+  background: var(--tm-glass-veil), var(--tm-glass-scene, none) left center / cover no-repeat, var(--tm-glass-thin);
+  border-radius: 13px; padding: 11px;
+}
+.panel .editor { container: editor / inline-size; }
+.panel .editor[data-empty=true] {
+  background: linear-gradient(147deg, var(--tm-glass-paper) 9%, transparent 56%),
+    var(--tm-glass-scene, none) right 15% bottom / cover no-repeat, var(--tm-glass-paper);
+}
+.panel .editor[data-empty=true] p { padding: 10px 0; font-weight: 600; }
+.panel .model { padding: 10px 12px; border-radius: 10px; justify-items: start; }
+.panel .model:nth-child(even):not([aria-pressed=true]), .panel .period:nth-child(even) {
+  background: var(--tm-glass-coast);
+}
+.panel .divider { background: linear-gradient(90deg,transparent 2px,var(--tm-glass-rule) 2px 4px,transparent 4px); }
+.panel .divider:hover, .panel .divider:focus-visible { background: var(--tm-glass-hover); }
+.panel .templates { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.panel .templates select { text-overflow: ellipsis; }
+.panel .templates select::picker(select) { max-width: min(440px, calc(100vw - 16px)); }
+.panel .templates button, .panel .modes button { padding-inline: 10px; }
+.panel .modes[role=tablist] { padding: 4px; background: var(--tm-glass-rule); border-radius: 12px; width: fit-content; max-width: 100%; }
+.panel .modes[role=tablist] button:not([aria-selected=true]) { background: transparent; color: inherit; box-shadow: none; }
+.panel .modes button:hover:enabled, .dayPresets button:enabled:hover { background-color: var(--tm-glass-hover); }
+.panel .period { padding: 10px; border-radius: 12px; background: var(--tm-glass-sky); }
+.dayPresets { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.dayPresets button {
+  background: transparent; color: var(--dsw-alias-detail-muted); border: 0;
+  border-radius: 14px; padding: 0 9px; height: 27px; min-height: 27px; cursor: pointer;
+}
+.dayPresets .icon { margin-left: auto; font-size: 19px; }
+.dayPresets .icon:hover:enabled { color: var(--dsw-alias-detail-error); }
+.days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; margin: 8px 0 10px; }
+.days label {
+  position: relative; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
+  color: var(--dsw-alias-detail-muted); background: var(--tm-glass-thin); box-shadow: inset 0 0 0 1px var(--tm-glass-rule);
+}
+.panel .days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.days label:has(:checked) {
+  color: var(--dsw-alias-detail-brand); background: var(--tm-glass-hover); font-weight: 650;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.days label:is(:hover,:focus-within) { outline: 2px solid var(--dsw-alias-detail-brand); outline-offset: 1px; }
+.days label:has(:disabled) { opacity: .65; cursor: not-allowed; }
+.periodTimes { font-size: 12px; color: var(--dsw-alias-detail-muted); }
+.panel .timeSelect select { font-size: 14px; padding-inline: 6px; }
+.panel .add { border: 1px dashed var(--dsw-alias-detail-border); color: var(--dsw-alias-detail-brand); }
+@supports (appearance: base-select) {
+  /* A two-dimensional native picker keeps 00–59 reachable without a long list. */
+  .panel .timeSelect select:open::picker(select) {
+    display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 2px;
+    width: min(258px, calc(100vw - 16px)); padding: 6px; font-variant-numeric: tabular-nums;
+  }
+  .panel .timeSelect select:open:first-child::picker(select) { grid-template-columns: repeat(5, minmax(0,1fr)); }
+  .panel .timeSelect option { padding: 0; min-height: 27px; justify-content: center; }
+  .panel .timeSelect option::checkmark { display: none; }
+}
+@container editor (max-width: 425px) {
+  .tierRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tierRow > button { justify-self: end; grid-column: 2; }
+  .panel .templates { grid-template-columns: minmax(0, 1fr); }
+  .panel .timeSelect select { padding-inline: 4px; }
+}
+@container editor (max-width: 285px) {
+  .period .periodTimes, .panel .priceRow, .panel .cacheWrite { grid-template-columns: minmax(0,1fr); }
+  .dayPresets button { padding-inline: 5px; }
+  .days label { font-size: 11px; }
 }

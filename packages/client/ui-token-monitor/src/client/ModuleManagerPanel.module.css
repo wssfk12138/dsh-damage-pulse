@@ -2,9 +2,8 @@
 .shell * { box-sizing: border-box; }
 .head { position: sticky; top: 0; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 22px 14px; border-bottom: 1px solid var(--dsw-alias-monitor-head-border); background: var(--dsw-alias-monitor-head); overflow: hidden; }
 .head h1 { margin: 4px 0 0; color: var(--dsw-alias-monitor-label); font-size: 22px; line-height: 1.3; }
-.ribbon { position: absolute; z-index: 1; top: 2px; right: 52px; width: 62px; height: 62px; object-fit: contain; opacity: .82; }
 .close { position: relative; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; padding: 5px; border: 1px solid var(--dsw-alias-monitor-border); border-radius: var(--dsw-radius-md, var(--dsh-token-monitor-radius-md)); background: var(--dsw-alias-monitor-close); cursor: pointer; }
-.close img { width: 100%; height: 100%; object-fit: contain; }
+.close { color: var(--dsw-alias-monitor-label); font: 21px/1 sans-serif; }
 .body { padding: 14px 16px 16px; }
 .note { margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--dsw-alias-monitor-note-border); border-radius: var(--dsw-radius-md, var(--dsh-token-monitor-radius-md)); background: var(--dsw-alias-monitor-note); color: var(--dsw-alias-monitor-muted); font-size: 11px; line-height: 1.5; }
 .version { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--dsw-alias-monitor-card-border); border-radius: var(--dsw-radius-lg, var(--dsh-token-monitor-radius-lg)); background: var(--dsw-alias-monitor-card); box-shadow: var(--dsw-alias-monitor-card-shadow); }
@@ -27,11 +26,10 @@
 .actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .button { min-height: 36px; padding: 7px 13px; border: 1px solid var(--dsw-alias-monitor-button-border); border-radius: var(--dsw-radius-md, var(--dsh-token-monitor-radius-md)); background: var(--dsw-alias-monitor-button); color: var(--dsw-alias-monitor-label); cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; }
 .grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; margin: 0; padding: 12px 20px; border: 1px solid var(--dsw-alias-monitor-card-border); border-radius: 999px; corner-shape: round; background: var(--dsw-alias-monitor-card); box-shadow: var(--dsw-alias-monitor-card-shadow); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; margin: 0; padding: 12px 20px; border: 1px solid var(--dsw-alias-monitor-card-border); border-radius: 15px; background: var(--dsw-alias-monitor-card); box-shadow: var(--dsw-alias-monitor-card-shadow); }
 .copy { min-width: 0; }
 .row h2 { display: flex; align-items: center; gap: 9px; min-height: 28px; margin: 0; color: var(--dsw-alias-monitor-label); font-size: 15px; line-height: 1.35; }
-.row h2 img { width: 28px; height: 28px; object-fit: contain; flex: 0 0 auto; }
-.row p { margin: 3px 0 0 37px; color: var(--dsw-alias-monitor-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.row p { margin: 3px 0 0; color: var(--dsw-alias-monitor-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .status { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; color: var(--dsw-alias-monitor-muted); font-size: 11px; }
 .status strong { color: var(--dsw-alias-monitor-success); font-weight: 650; }
 .trash { display: inline-grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; padding: 8px; border-radius: 50%; corner-shape: round; }
@@ -55,8 +53,10 @@
   backdrop-filter: var(--tm-glass-lens); box-shadow: var(--tm-glass-shadow);
 }
 .shell .head { backdrop-filter: var(--tm-glass-blur); }
-.shell .row, .shell .version { background: var(--tm-glass-card), var(--tm-glass-thin); box-shadow: var(--tm-glass-soft); }
-.shell .whole { background: var(--tm-glass-reading); }
+.shell .row, .shell .version { background: var(--tm-glass-coast), var(--tm-glass-thin); box-shadow: var(--tm-glass-soft); }
+.shell .row:nth-child(even), .shell .version { background: var(--tm-glass-sky), var(--tm-glass-thin); }
+.shell .whole { background: var(--tm-glass-coast), var(--tm-glass-reading); }
+.shell .trash:hover:enabled { background: var(--dsw-alias-monitor-danger-panel-bg); }
 .confirm.confirm { background: var(--tm-glass-popup); max-height: calc(100dvh - 24px); overflow: auto; }
 .shell button, .confirm button { box-shadow: var(--tm-glass-soft); }
 .shell button:focus-visible, .confirm button:focus-visible { outline: 2px solid var(--dsw-alias-monitor-focus); }

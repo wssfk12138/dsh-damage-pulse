@@ -101,8 +101,7 @@ describe('TokenMonitorSettingsPanel', () => {
     expect(screen.queryByText(/上限 ¥/)).toBeNull()
 
     expect(panel.querySelectorAll<HTMLElement>('.token-monitor-settings__metric')).toHaveLength(0)
-    const ribbon = panel.querySelector<HTMLElement>('.token-monitor-settings__ribbon')
-    expect(ribbon?.getAttribute('title')).toBeNull()
+    expect(panel.querySelector('.token-monitor-settings__ribbon')).toBeNull()
   })
 
   it('renders the settings snapshot and preserves disabled child choices', async () => {

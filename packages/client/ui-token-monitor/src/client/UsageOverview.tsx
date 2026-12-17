@@ -28,6 +28,7 @@ interface OverviewProps {
   billingInstalled?: boolean
   provider?: string
   providers?: readonly string[]
+  showPresets?: boolean
   range?: OverviewRange
   appliedCustom?: { from: number; to: number } | undefined
   onProviderChange?: (provider: string) => void
@@ -49,7 +50,7 @@ function StandaloneOverview(props: OverviewProps) {
   return <OverviewContent {...props} refresh={{ state: state.summary, onRefresh: () => { setRevision(value => value + 1) } }} />
 }
 
-function OverviewContent({ t, compact, billingInstalled = true, provider = '', providers = [], range = 'today', appliedCustom, onProviderChange, onRangeChange, refresh }: OverviewProps & { refresh: NonNullable<OverviewProps['refresh']> }) {
+function OverviewContent({ t, compact, showPresets = true, billingInstalled = true, provider = '', providers = [], range = 'today', appliedCustom, onProviderChange, onRangeChange, refresh }: OverviewProps & { refresh: NonNullable<OverviewProps['refresh']> }) {
   const selectedRange = range
   const { data: summary, loading, error } = refresh.state
   const [editBill, setEditBill] = useState(false)
@@ -78,7 +79,7 @@ function OverviewContent({ t, compact, billingInstalled = true, provider = '', p
     { label: 'overviewPer100m', value: summary?.costPer100mTokensCny, unit: 'overviewPer100mUnit' },
     { label: 'overviewDaily', value: summary?.activeDaySpendCny, unit: 'overviewDailyUnit' },
   ]
-  return <section className={styles.overview} data-compact={compact} aria-label={t('overviewTitle')}>
+  return <section className={styles.overview} data-collapsed={collapsed} data-compact={compact} aria-label={t('overviewTitle')}>
     <div className={styles.header}>
       <strong>{t('overviewTitle')}</strong>
       <div className={styles.actions}>
@@ -98,14 +99,15 @@ function OverviewContent({ t, compact, billingInstalled = true, provider = '', p
         <div className={styles.scope}>
           {onProviderChange && <label className={styles.provider}>{t('provider')} <select aria-label={t('provider')} value={provider} onChange={event => onProviderChange(event.target.value)}><option value="">{t('allProviders')}</option>{providers.map(id => <option key={id} value={id}>{id}</option>)}</select></label>}
           <div className={styles.ranges} role="group" aria-label={t('overviewRange')}>
-            {(['all', '30d', '7d', 'yesterday', 'today'] as const).map(value => <Pill key={value} active={selectedRange === value} aria-pressed={selectedRange === value} onClick={() => { onRangeChange?.(value) }}>{t(value)}</Pill>)}
-            {selectedRange === 'custom' && customFrom !== undefined && customTo !== undefined && <span style={{ fontSize: 11, opacity: 0.75 }}>{t('overviewCustom', { from: beijingDateTime(customFrom).replace('T', ' '), to: beijingDateTime(customTo).replace('T', ' ') })}</span>}
+            {!showPresets && selectedRange !== 'custom' && <span>{t('overviewRange')} · {t(selectedRange)}</span>}
+            {showPresets && (['all', '30d', '7d', 'yesterday', 'today'] as const).map(value => <Pill key={value} active={selectedRange === value} aria-pressed={selectedRange === value} onClick={() => { onRangeChange?.(value) }}>{t(value)}</Pill>)}
+            {selectedRange === 'custom' && customFrom !== undefined && customTo !== undefined && <span>{t('overviewCustom', { from: beijingDateTime(customFrom).replace('T', ' '), to: beijingDateTime(customTo).replace('T', ' ') })}</span>}
           </div>
         </div>
         {error && <div className={styles.status} role="alert">{t(error)}{summary && ' · ' + t('staleData')}</div>}
         {loading && !summary && <div className={styles.status} role="status">{t('loading')}</div>}
         <div className={styles.grid} aria-busy={loading}>
-          {metrics.filter(metric => billingInstalled || !['overviewSpend', 'overviewPer100m', 'overviewDaily'].includes(metric.label)).map(metric => <div className={styles.card} key={metric.label}
+          {metrics.filter(metric => billingInstalled || !['overviewSpend', 'overviewPer100m', 'overviewDaily'].includes(metric.label)).map(metric => <div className={styles.card} key={metric.label} data-metric={metric.label}
             onPointerMove={({currentTarget: card, clientX, clientY}) => {
               const rect = card.getBoundingClientRect()
               card.style.setProperty('--light-x', (clientX - rect.left) + 'px')

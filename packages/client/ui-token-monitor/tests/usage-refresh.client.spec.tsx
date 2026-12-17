@@ -90,7 +90,7 @@ it('AC-R03/R04: history rows, snapshot, page and scroll stay fixed; both manual 
 it('AC-R05/R08: newer shared-filter generation wins even if old fetch ignores abort; rapid refresh cannot overwrite the latest view', async () => {
   const pending: { url: string; signal: AbortSignal; resolve: (value: ReturnType<typeof response>) => void }[] = []
   const { fetcher } = mount(async (url, init) => await new Promise(resolve => { pending.push({ url, signal: init.signal as AbortSignal, resolve }) }))
-  fireEvent.click(within(screen.getByRole('region', { name: '数据概览' })).getByRole('button', { name: '7天' }))
+  fireEvent.click(screen.getByRole('button', { name: '7天' }))
   expect(pending.slice(0, 2).every(item => item.signal.aborted)).toBe(true)
   await act(async () => { pending.slice(2).forEach(item => item.resolve(response(item.url.includes('usage-summary') ? summary(item.url, 7) : details(item.url, 7)))) })
   expect(screen.getByText('¥7.000000')).toBeTruthy()
@@ -114,7 +114,7 @@ it('AC-R06: exclusive filters do not refetch summary; provider/time changes upda
   expect(urls(fetcher, 'usage-summary')).toHaveLength(2)
   expect(urls(fetcher, 'usage-summary').at(-1)).toContain('provider=fixture')
   expect(urls(fetcher, '/details?').at(-1)).toContain('provider=fixture')
-  fireEvent.click(within(screen.getByRole('region', { name: '数据概览' })).getByRole('button', { name: '昨日' })); await flush()
+  fireEvent.click(screen.getByRole('button', { name: '昨日' })); await flush()
   expect(urls(fetcher, 'usage-summary').at(-1)).toContain('range=yesterday')
   expect(urls(fetcher, '/details?').at(-1)).toContain('range=yesterday')
   expect(urls(fetcher, '/details?').every(url => !url.includes('snapshot='))).toBe(true)

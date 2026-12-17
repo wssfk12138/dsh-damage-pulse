@@ -13,9 +13,9 @@
 .card > span { width: 100%; color: var(--dsw-alias-detail-muted); font-size: 11px; }
 .card > strong { width: 100%; margin-top: 5px; color: var(--dsw-alias-detail-brand); font-size: 21px; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .card small { margin-left: 4px; font-size: 11px; font-weight: 500; }
-.card:first-child, .card:nth-child(7) { background: var(--dsw-alias-detail-spend-card); border-color: var(--dsw-alias-detail-spend-border); }
-.card:first-child > strong, .card:nth-child(7) > strong { color: var(--dsw-alias-detail-spend-label); }
-.card:nth-child(5) > strong { color: var(--dsw-alias-detail-cache-label); }
+.card[data-metric=overviewSpend], .card[data-metric=overviewPer100m] { background: var(--dsw-alias-detail-spend-card); border-color: var(--dsw-alias-detail-spend-border); }
+.card[data-metric=overviewSpend] > strong, .card[data-metric=overviewPer100m] > strong { color: var(--dsw-alias-detail-spend-label); }
+.card[data-metric=overviewCache] > strong { color: var(--dsw-alias-detail-cache-label); }
 .status { font-size: 11px; margin-bottom: 7px; text-align: center; }
 .overview[data-compact="true"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .overview[data-compact="true"] .scope { justify-content: center; text-align: center; }
@@ -32,18 +32,64 @@
 .bill li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 5px; border-top: 1px solid var(--dsw-alias-detail-border); overflow-wrap: anywhere; }
 
 .overview {
+  position: relative; isolation: isolate;
   background: linear-gradient(121deg, var(--tm-glass-thin), transparent 80%);
-  border-color: var(--tm-glass-rule);
+  border-color: var(--header-edge);
+}
+/* Keep the portrait within the quiet space between the left and right
+   control groups. No images on the ledger, input values or toolbar text. */
+.overview:not([data-collapsed=true])::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: 0; background: var(--tm-glass-scene, none) calc(50% - 134px) -8px / auto 258px no-repeat;
+  mask-image: linear-gradient(to right, transparent max(12%, 50% - 370px), black calc(50% - 190px),
+    black calc(50% + 25px), transparent calc(50% + 99px)), linear-gradient(black 107px,transparent 153px);
+  mask-composite: intersect; opacity: .87;
+}
+body[data-ds-dark-theme] .overview:not([data-collapsed=true])::before { background-position-y: 0; }
+.overview .actions button { color: var(--dsw-alias-detail-label); }
+.overview .actions button:hover { background: var(--control); }
+.overview .ranges > span { font-size: 12px; color: var(--dsw-alias-detail-muted); overflow-wrap: anywhere; }
+.overview .ranges button { color: var(--dsw-alias-detail-label); }
+.overview .grid { isolation: isolate; }
+.overview .grid .card { box-shadow: var(--tm-glass-soft), inset 0 0 0 1px var(--tm-glass-stroke); }
+.overview .scope, .overview .card span { font-weight: 550; }
+.overview .provider select { background-color: var(--control); }
+@container (max-width: 920px) {
+  .overview:not([data-collapsed=true])::before {
+    background-position: calc(50% - 127px) -11px; background-size: auto 248px;
+    mask-image: linear-gradient(90deg,transparent 19%,black 38% 51%,transparent 63%),
+      linear-gradient(black 65px,transparent 130px); opacity: .72;
+  }
+}
+@container (max-width: 680px) {
+  .overview:not([data-collapsed=true])::before {
+    background-position: right 44% top 0; opacity: .21; mask-image: linear-gradient(black,transparent 205px);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .overview::before { display: none; }
 }
 .overview .card {
   --tint: var(--tm-glass-tint);
   background: radial-gradient(ellipse 135px 90px at var(--light-x, -140px) var(--light-y, -100px), var(--tm-glass-light), transparent),
-    var(--tm-glass-card), var(--tint);
+    linear-gradient(var(--tint),var(--tint)),
+    linear-gradient(105deg, color-mix(in srgb, var(--tm-glass-paper) 79%, transparent), var(--tm-glass-paper) 49%, color-mix(in srgb, var(--tm-glass-paper) 73%, transparent)),
+    var(--tm-glass-scene, none) var(--crop, left 53%) / 196% auto no-repeat, var(--tm-glass-thin);
   border-color: var(--tm-glass-stroke);
   box-shadow: var(--tm-glass-soft);
 }
-.overview .card:is(:first-child,:nth-child(7)) { --tint: var(--tm-glass-spend); }
-.overview .card:nth-child(5) { --tint: var(--tm-glass-cache); }
+.overview .card:is([data-metric=overviewSpend],[data-metric=overviewPer100m]) { --tint: var(--tm-glass-spend); }
+.overview .card[data-metric=overviewCache] { --tint: var(--tm-glass-cache); }
+.card[data-metric=overviewSpend] { --crop: left 89%; }
+.card[data-metric=overviewRequests] { --crop: 25% 31%; }
+.card[data-metric=overviewTokens] { --crop: 19% 63%; }
+.card[data-metric=overviewDays] { --crop: left 6%; }
+.card[data-metric=overviewCache] { --crop: left 57%; }
+.card[data-metric=overviewHitRate] { --crop: 30% 8%; }
+.card[data-metric=overviewPer100m] { --crop: 18% 95%; }
+.card[data-metric=overviewDaily] { --crop: 7% 41%; }
+.bill { padding: 10px; border-radius: 12px; background: var(--tm-glass-coast); box-shadow: var(--tm-glass-soft); }
+.bill :is(input,select) { background: var(--control); }
 .overview .card:hover { box-shadow: var(--tm-glass-soft), 0 4px 12px #1e4a9621; }
 .overview :is(.tabs,.ranges) button, .bill button {
   background: var(--tm-glass-card); box-shadow: var(--tm-glass-soft); color: var(--dsw-alias-detail-label);

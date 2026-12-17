@@ -34,7 +34,7 @@ it('places eight centered overview metrics above filters and keeps overview and 
     '"消费¥12.3请求数200Token 总数1亿活跃天数2天缓存命中 Token9,000万缓存命中率90%每亿 Token 费用12.3元/亿活跃日均消费6.15元/天"',
   )
   expect(screen.getByRole('region', { name: '数据概览' }).compareDocumentPosition(screen.getByLabelText('模型')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  fireEvent.click(overview.getByRole('button', { name: '7天' }))
+  fireEvent.click(screen.getByRole('button', { name: '7天' }))
   await waitFor(() => { expect(fetcher.mock.calls.some(([url]) => String(url).includes('usage-summary?range=7d'))).toBe(true) })
   await overview.findByText('¥12.3')
   const summaryCalls = () => fetcher.mock.calls.filter(([url]) => url.includes('usage-summary')).length
@@ -45,15 +45,41 @@ it('places eight centered overview metrics above filters and keeps overview and 
   fireEvent.click(screen.getByRole('button', { name: '错误请求' }))
   await screen.findByText('¥0.012345')
   expect(summaryCalls()).toBe(2)
-  expect(overview.getByRole('button', { name: '7天' }).getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(screen.getAllByRole('button', { name: '今日' }).at(-1)!)
-  await waitFor(() => { expect(overview.getByRole('button', { name: '今日' }).getAttribute('aria-pressed')).toBe('true') })
+  expect(overview.getByText('概览时间范围 · 7天')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '收起筛选' }))
+  expect(overview.getByRole('button', { name: '7天', pressed: true })).toBeTruthy()
+  fireEvent.click(overview.getByRole('button', { name: '今日' }))
+  await waitFor(() => { expect(overview.getByRole('button', { name: '今日', pressed: true })).toBeTruthy() })
+  fireEvent.click(screen.getByRole('button', { name: '展开筛选' }))
+  expect(screen.getByRole('button', { name: '今日', pressed: true })).toBeTruthy()
   fireEvent.click(overview.getByRole('button', { name: '收起概览' }))
   expect(overview.queryByRole('group', { name: '概览时间范围' })).toBeNull()
 })
 
 it('formats overview decimals, tiny positive values and absent averages', () => {
   expect([12, 12.3, 12.345, 0, 0.001, null].map(value => overviewNumber(value))).toEqual(['12', '12.3', '12.35', '0', '<0.01', '—'])
+})
+
+it('shows one preset strip, distinguishes tab selection and marks only the applied date pair', async () => {
+  mount()
+  await screen.findByText('¥0.012345')
+  expect(screen.getAllByRole('button', { name: '今日', pressed: true })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: '7天' }))
+  expect(screen.getAllByRole('button', { name: '7天', pressed: true })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: '用量明细', pressed: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '错误请求' }))
+  expect(screen.getByRole('button', { name: '错误请求', pressed: true })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '用量明细', pressed: false })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: '7天', pressed: true })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: '应用时间' }))
+  expect(screen.getByRole('button', { name: '应用时间' }).getAttribute('aria-current')).toBe('true')
+  expect(screen.queryAllByRole('button', { name: '7天', pressed: true })).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: '用量明细' }))
+  await screen.findByText('¥0.012345')
+  const heading = screen.getByRole('columnheader', { name: '模型' })
+  expect(heading.getAttribute('scope')).toBe('col')
+  fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: '2024-02-29T02:03:04' } })
+  expect(screen.getByRole('button', { name: '应用时间' }).hasAttribute('aria-current')).toBe(false)
 })
 
 it('shows failed overview values as unknown and allows retry', async () => {
@@ -336,6 +362,45 @@ it('keeps model suggestions scoped to the detail window and gives the first Esca
   expect((model as HTMLInputElement).value).toBe('deepseek-v4-pro')
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('model=deepseek-v4-pro'))).toBe(true))
   expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+it('prefills a custom draft from Beijing day presets and leaves history open at the start', async () => {
+  mount()
+  await screen.findByText('¥0.012345')
+  const from = screen.getByLabelText('开始时间') as HTMLInputElement
+  const to = screen.getByLabelText('结束时间') as HTMLInputElement
+  const today = from.valueAsNumber
+  fireEvent.click(screen.getByRole('button', { name: '昨日' }))
+  expect(from.valueAsNumber).toBe(today - 86400_000)
+  expect(to.valueAsNumber).toBe(today - 1000)
+  fireEvent.click(screen.getByRole('button', { name: '30天' }))
+  expect(from.valueAsNumber).toBe(today - 29 * 86400_000)
+  fireEvent.click(screen.getByRole('button', { name: '可用历史' }))
+  expect(from.value).toBe('')
+  const apply = screen.getByRole<HTMLButtonElement>('button', { name: '应用时间' })
+  expect(apply.disabled).toBe(true)
+  fireEvent.change(from, { target: { value: '2024-02-28T14:02:12' } })
+  expect(apply.disabled).toBe(false)
+})
+
+it('chooses the boundaries of the selected day and the current Beijing time without applying filters', async () => {
+  const { fetcher } = mount()
+  await screen.findByText('¥0.012345')
+  const field = screen.getByLabelText('结束时间') as HTMLInputElement
+  fireEvent.change(field, { target: { value: '2024-02-29T04:02:12' } })
+  const shortcut = (name: string) => {
+    fireEvent.keyDown(field, { key: 'F4' })
+    fireEvent.click(screen.getByRole('button', { name }))
+  }
+  shortcut('23:59:59')
+  expect(field.valueAsNumber).toBe(Date.parse('2024-02-29T23:59:59Z'))
+  shortcut('00:00')
+  expect(field.valueAsNumber).toBe(Date.parse('2024-02-29T00:00:00Z'))
+  const before = Date.now()
+  shortcut('此刻')
+  expect(field.valueAsNumber - 8 * 3600_000).toBeGreaterThanOrEqual(before - 999)
+  expect(field.valueAsNumber - 8 * 3600_000).toBeLessThanOrEqual(Date.now())
+  expect(fetcher.mock.calls.some(([url]) => url.includes('range=custom'))).toBe(false)
 })
 
 it('adjusts the selected wall-clock day and seconds without applying an unfinished range', async () => {

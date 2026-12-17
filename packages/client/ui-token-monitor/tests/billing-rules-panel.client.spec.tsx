@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { BillingRulesPanel } from '../src/client/BillingRulesPanel.tsx'
 import { zh } from '../src/client/detail-locales.ts'
 import type { DetailTranslate } from '../src/client/detail-locales.ts'
@@ -391,6 +391,28 @@ it('allows adding context tiers to a saved rule that omits the optional tiers fi
   fireEvent.click(await screen.findByRole('button', { name: 'deepseek-official / deepseek-v4-flash' }))
   fireEvent.click(screen.getByRole('button', { name: '新增阶梯' }))
   expect(screen.getByRole('spinbutton', { name: '阶梯1 · 最大上下文 Token' }).getAttribute('value')).toBe('')
+})
+
+it('applies weekday shortcuts to one period and keeps individual days editable', async () => {
+  const initial = snapshot()
+  const model = initial.rules.providers[0]!.models[0]!
+  model.mode = 'peak'
+  model.periods = [{ days: [1], start: 540, end: 720 }, { days: [2], start: 780, end: 960 }]
+  mount(initial)
+  fireEvent.click(await screen.findByRole('button', { name: 'deepseek-official / deepseek-v4-flash' }))
+  const first = within(screen.getByRole('group', { name: '高峰时段1 · 星期' }))
+  for (const [name, count] of [['工作日', 5], ['每天', 7], ['周末', 2]] as const) {
+    fireEvent.click(first.getByRole('button', { name }))
+    expect(first.getAllByRole('checkbox', { checked: true })).toHaveLength(count)
+    expect(first.getByRole('button', { name, pressed: true })).toBeTruthy()
+  }
+  fireEvent.click(first.getByRole('checkbox', { name: '高峰时段1 · 周1' }))
+  expect(first.queryByRole('button', { pressed: true })).toBeNull()
+  await screen.findByText('已保存，仅对新记录生效')
+  const request = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')![1]!
+  const saved = (JSON.parse(request.body as string) as { rules: BillingRules }).rules.providers[0]!.models[0]!
+  expect(saved.periods[0]?.days.slice().sort()).toEqual([0, 1, 6])
+  expect(saved.periods[1]).toEqual(model.periods[1])
 })
 
 it('saves separate period tiers and clock selections automatically without a save button', async () => {

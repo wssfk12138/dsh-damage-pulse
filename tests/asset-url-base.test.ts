@@ -55,8 +55,13 @@ test('client image URLs derive from the contract constants', () => {
   for (const name of ['BalanceWidget.tsx', 'WhaleGirlStage.tsx']) {
     assert.ok(readClient(name).includes('TOKEN_MONITOR_WHALE_ASSET_BASE'), `${name} must derive whale assets from the contract constant`)
   }
-  for (const name of ['ModuleManagerPanel.tsx', 'TokenMonitorSettingsPanel.tsx']) {
-    assert.ok(readClient(name).includes('TOKEN_MONITOR_CUTE_ASSET_BASE'), `${name} must derive cute icons from the contract constant`)
+  // The widget supplies the theme image to the settings and module portals.
+  // Neither panel needs its own icon URLs or hardcoded deployment prefix.
+  const widget = readClient('BalanceWidget.tsx')
+  assert.ok(widget.includes('tokenMonitorUrl(`${TOKEN_MONITOR_CUTE_ASSET_BASE}/usage-${name}.png`)'))
+  for (const theme of ['morning', 'moon']) assert.ok(widget.includes(`scene('${theme}')`))
+  for (const name of [...CLIENT_SOURCES, 'glass.css']) {
+    assert.ok(!readClient(name).includes('/settings-ui/cute/'), `${name} must use the shared asset route`)
   }
 })
 
