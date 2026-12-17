@@ -36,16 +36,30 @@
   background: linear-gradient(121deg, var(--tm-glass-thin), transparent 80%);
   border-color: var(--header-edge);
 }
-/* Keep the portrait within the quiet space between the left and right
-   control groups. No images on the ledger, input values or toolbar text. */
-.overview:not([data-collapsed=true])::before {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0; background: var(--tm-glass-scene, none) calc(50% - 134px) -8px / auto 258px no-repeat;
-  mask-image: linear-gradient(to right, transparent max(12%, 50% - 370px), black calc(50% - 190px),
-    black calc(50% + 25px), transparent calc(50% + 99px)), linear-gradient(black 107px,transparent 153px);
-  mask-composite: intersect; opacity: .87;
+/* The sky spans the toolbar. Sample only the scenery left of the portrait. */
+.overview[data-collapsed=false]::before, .overview[data-collapsed=false]::after {
+  content: ""; position: absolute; top: 0; height: min(100%, 160px); pointer-events: none;
+  background-image: var(--tm-glass-scene, none); background-repeat: no-repeat;
 }
-body[data-ds-dark-theme] .overview:not([data-collapsed=true])::before { background-position-y: 0; }
+.overview[data-collapsed=false]::after {
+  z-index: -2; inset-inline: 0;
+  background-size: 232% auto; background-position: 14% 38%; opacity: .42;
+  mask-image: linear-gradient(90deg, #0006, black 32% 73%, #0009),
+    linear-gradient(#0008, black 40%, #000b 72%, transparent);
+  mask-composite: intersect;
+}
+/* Keep the face centred. Inset the image so a fractional device pixel at
+   the edge of the mask cannot expose a seam at non-integer zoom levels. */
+.overview[data-collapsed=false]::before {
+  z-index: -1; width: min(100%, 440px); left: calc(50% - min(77%, 339px));
+  background-size: calc(100% - 4px) auto; background-position: center -6px; opacity: .84;
+  mask-image: linear-gradient(90deg, transparent 2%, #0001 6%, #000c 22%, black 34% 80%, #0009 88%, #0001 96%, transparent 99%),
+    var(--portrait-fade, linear-gradient(#0006, black 21% 60%, #0009 78%, transparent 95%));
+  mask-composite: intersect;
+}
+:where(body[data-ds-dark-theme]) .overview[data-collapsed=false]::before { background-position-y: 0; }
+/* Align the moonlit horizon in both crops, independently of the panel width. */
+:where(body[data-ds-dark-theme]) .overview[data-collapsed=false]::after { background-position-y: calc(47.4% + 40px); opacity: .32; }
 .overview .actions button { color: var(--dsw-alias-detail-label); }
 .overview .actions button:hover { background: var(--control); }
 .overview .ranges > span { font-size: 12px; color: var(--dsw-alias-detail-muted); overflow-wrap: anywhere; }
@@ -55,19 +69,20 @@ body[data-ds-dark-theme] .overview:not([data-collapsed=true])::before { backgrou
 .overview .scope, .overview .card span { font-weight: 550; }
 .overview .provider select { background-color: var(--control); }
 @container (max-width: 920px) {
-  .overview:not([data-collapsed=true])::before {
-    background-position: calc(50% - 127px) -11px; background-size: auto 248px;
-    mask-image: linear-gradient(90deg,transparent 19%,black 38% 51%,transparent 63%),
-      linear-gradient(black 65px,transparent 130px); opacity: .72;
+  .overview[data-collapsed=false]::before { opacity: .65; }
+}
+@container (max-width: 740px) {
+  .overview[data-collapsed=false]::before {
+    --portrait-fade: linear-gradient(transparent, #0004 28%, black 43% 54%, #0005 71%, transparent 90%);
+    opacity: .48;
   }
 }
-@container (max-width: 680px) {
-  .overview:not([data-collapsed=true])::before {
-    background-position: right 44% top 0; opacity: .21; mask-image: linear-gradient(black,transparent 205px);
-  }
+@container (max-width: 590px) {
+  .overview[data-collapsed=false]::before { margin-left: 5%; opacity: .31; }
+  .overview[data-collapsed=false]::after { opacity: .15; }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .overview::before { display: none; }
+  .overview::before, .overview::after { display: none; }
 }
 .overview .card {
   --tint: var(--tm-glass-tint);
