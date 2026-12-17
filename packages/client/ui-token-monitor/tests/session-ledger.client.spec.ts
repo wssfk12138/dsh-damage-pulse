@@ -12,6 +12,14 @@ const row = (overrides: Partial<LedgerSessionSummary>): LedgerSessionSummary => 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
 
 describe('session ledger fallback', () => {
+  it('keeps USD-only and mixed ledger rows without comparing different currencies', () => {
+    const ledger = indexLedgerSessions([row({ cost: 0, costUsd: 1 })])
+    const entry = ledgerSessionEntry(ledger, 'session-a')
+    expect(resolveSessionCost(undefined, entry)).toEqual({ cost: 0, costUsd: 1, fromLedger: true })
+    expect(resolveSessionCost(2, entry, .5)).toEqual({ cost: 2, costUsd: 1, fromLedger: true })
+    expect(resolveSessionCost(2, entry, 3)).toEqual({ cost: 2, costUsd: 3, fromLedger: false })
+  })
+
   it('normalizes ids and answers both spellings of the same session', () => {
     const map = indexLedgerSessions([row({})])
     expect(normalizeSessionId('session-abc')).toBe('abc')

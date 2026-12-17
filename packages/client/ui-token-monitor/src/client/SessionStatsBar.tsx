@@ -1,3 +1,4 @@
+import { formatSessionCost } from './sessionCost.ts'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { zh, type DetailTranslate } from './detail-locales.ts'
 import { moduleInstalled, type createModuleState } from './moduleApi.ts'
@@ -33,12 +34,6 @@ function fmtTokens(n: number): string {
   return String(n)
 }
 
-function fmtCost(n: number): string {
-  if (n === 0) return '¥0'
-  if (n < 0.0001) return `¥${n.toExponential(2)}`
-  if (n < 0.01) return `¥${n.toFixed(5)}`
-  return `¥${n.toFixed(4)}`
-}
 
 export function SessionStatsBar({ useProjection, useModules, sessionId, t }: SessionStatsBarProps) {
   const billing = useModules?.(state => moduleInstalled(state, 'billing')) ?? true
@@ -56,7 +51,7 @@ export function SessionStatsBar({ useProjection, useModules, sessionId, t }: Ses
   if (projection === undefined || projection === null) return null
   const p = projection as TokenCostProjection
   // 账本是消费的权威记录：日志折叠可能因事件缺失而少算甚至为零，因此金额更大的一方胜出。
-  const ledgerWins = fallback !== undefined && fallback.cost > p.cost
+  const ledgerWins = fallback !== undefined && (fallback.cost > p.cost || (fallback.costUsd ?? 0) > (p.costUsd ?? 0))
   if (!ledgerWins && p.calls === 0) return null
   const view = ledgerWins && fallback !== undefined
     ? {
@@ -85,7 +80,7 @@ export function SessionStatsBar({ useProjection, useModules, sessionId, t }: Ses
       {...(view.fromLedger ? { 'data-dsh-token-monitor-stats-source': 'ledger' } : {})}
     >
       <span>本次会话</span>
-      {billing && <span style={COST}>{fmtCost(view.cost)}</span>}
+      {billing && <span style={COST}>{formatSessionCost(Math.max(p.cost, fallback?.cost ?? 0), Math.max(p.costUsd ?? 0, fallback?.costUsd ?? 0), true)}</span>}
       <span>{fmtTokens(view.totalTokens)} tokens</span>
       <span>{view.calls} 次调用</span>
       <span>↑ {fmtTokens(view.inputTokens + view.cacheWriteTokens)}</span>

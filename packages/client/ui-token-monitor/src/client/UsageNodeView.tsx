@@ -1,3 +1,4 @@
+import { formatSessionCost } from './sessionCost.ts'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { moduleInstalled, type createModuleState } from './moduleApi.ts'
 /**
@@ -34,17 +35,11 @@ function fmtTokens(n: number): string {
   return String(n)
 }
 
-/** 金额格式：保留足够小数位，极小值也用科学计数兜底。 */
-function fmtCost(n: number): string {
-  if (n === 0) return '¥0'
-  if (n < 0.0001) return `¥${n.toExponential(2)}`
-  if (n < 0.01) return `¥${n.toFixed(5)}`
-  return `¥${n.toFixed(4)}`
-}
 
 export const UsageNodeView = memo(function UsageNodeView({ node, useModules }: UsageNodeViewProps) {
   const billing = useModules?.(state => moduleInstalled(state, 'billing')) ?? true
   const r: TokenUsageRecord = node.data
+  const usd = r.billingRule?.currency === 'USD'
   const total = r.inputTokens + r.cacheReadTokens + r.cacheWriteTokens + r.outputTokens
   const cache = r.cacheReadTokens > 0 ? ` · 缓存 ${fmtTokens(r.cacheReadTokens)}` : ''
   return (
@@ -53,8 +48,8 @@ export const UsageNodeView = memo(function UsageNodeView({ node, useModules }: U
       <span>↑ {fmtTokens(r.inputTokens + r.cacheWriteTokens)}{cache}</span>
       <span>↓ {fmtTokens(r.outputTokens)}</span>
       <span>∑ {fmtTokens(total)} tok</span>
-      {billing && <span>{r.peak ? '峰时' : '谷时'}</span>}
-      {billing && <span style={COST}>{fmtCost(r.cost)}</span>}
+      {billing && r.billingRule?.mode !== 'fixed' && <span>{r.peak ? '峰时' : '谷时'}</span>}
+      {billing && <span style={COST}>{r.billingStatus === 'unpriced' || r.billingStatus === 'disabled' ? '—' : usd && !r.cost ? '$0' : formatSessionCost(usd ? 0 : r.cost, usd ? r.cost : 0, true)}</span>}
     </div>
   )
 })

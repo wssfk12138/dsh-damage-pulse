@@ -364,43 +364,47 @@ it('keeps model suggestions scoped to the detail window and gives the first Esca
   expect(screen.queryByRole('listbox')).toBeNull()
 })
 
-it('prefills a custom draft from Beijing day presets and leaves history open at the start', async () => {
-  mount()
+it('keeps typed dates available when switching presets and applies the same Beijing interval to both views', async () => {
+  const { fetcher } = mount()
   await screen.findByText('¥0.012345')
   const from = screen.getByLabelText('开始时间') as HTMLInputElement
   const to = screen.getByLabelText('结束时间') as HTMLInputElement
-  const today = from.valueAsNumber
-  fireEvent.click(screen.getByRole('button', { name: '昨日' }))
-  expect(from.valueAsNumber).toBe(today - 86400_000)
-  expect(to.valueAsNumber).toBe(today - 1000)
-  fireEvent.click(screen.getByRole('button', { name: '30天' }))
-  expect(from.valueAsNumber).toBe(today - 29 * 86400_000)
-  fireEvent.click(screen.getByRole('button', { name: '可用历史' }))
-  expect(from.value).toBe('')
-  const apply = screen.getByRole<HTMLButtonElement>('button', { name: '应用时间' })
-  expect(apply.disabled).toBe(true)
   fireEvent.change(from, { target: { value: '2024-02-28T14:02:12' } })
-  expect(apply.disabled).toBe(false)
+  fireEvent.change(to, { target: { value: '2024-02-29T23:59:59' } })
+  const apply = screen.getByRole<HTMLButtonElement>('button', { name: '应用时间' })
+  const lastRequest = (route: string) => new URL(fetcher.mock.calls.filter(([url]) => url.includes(route)).at(-1)![0], 'http://localhost').searchParams
+  for (const [label, range] of [['昨日', 'yesterday'], ['30天', '30d'], ['可用历史', 'all']] as const) {
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => {
+      for (const route of ['usage-summary?', '/details?']) expect(lastRequest(route).get('range')).toBe(range)
+    })
+    expect(from.valueAsNumber).toBe(Date.parse('2024-02-28T14:02:12Z'))
+    expect(to.valueAsNumber).toBe(Date.parse('2024-02-29T23:59:59Z'))
+    expect(apply.disabled).toBe(false)
+  }
+  fireEvent.click(apply)
+  await waitFor(() => {
+    for (const route of ['usage-summary?', '/details?']) {
+      const params = lastRequest(route)
+      expect(params.get('range')).toBe('custom')
+      expect(params.get('from')).toBe(String(Date.parse('2024-02-28T06:02:12Z')))
+      expect(params.get('to')).toBe(String(Date.parse('2024-02-29T15:59:59.999Z')))
+    }
+  })
 })
 
-it('chooses the boundaries of the selected day and the current Beijing time without applying filters', async () => {
-  const { fetcher } = mount()
+it('uses the original calendar footer with two actions and a scrollable clock', async () => {
+  mount()
   await screen.findByText('¥0.012345')
-  const field = screen.getByLabelText('结束时间') as HTMLInputElement
-  fireEvent.change(field, { target: { value: '2024-02-29T04:02:12' } })
-  const shortcut = (name: string) => {
-    fireEvent.keyDown(field, { key: 'F4' })
-    fireEvent.click(screen.getByRole('button', { name }))
-  }
-  shortcut('23:59:59')
-  expect(field.valueAsNumber).toBe(Date.parse('2024-02-29T23:59:59Z'))
-  shortcut('00:00')
-  expect(field.valueAsNumber).toBe(Date.parse('2024-02-29T00:00:00Z'))
-  const before = Date.now()
-  shortcut('此刻')
-  expect(field.valueAsNumber - 8 * 3600_000).toBeGreaterThanOrEqual(before - 999)
-  expect(field.valueAsNumber - 8 * 3600_000).toBeLessThanOrEqual(Date.now())
-  expect(fetcher.mock.calls.some(([url]) => url.includes('range=custom'))).toBe(false)
+  const field = screen.getByLabelText('结束时间')
+  fireEvent.keyDown(field, { key: 'F4' })
+  const calendar = within(screen.getByRole('dialog', { name: '结束时间' }))
+  expect(calendar.getAllByRole('listbox').map(el => el.getAttribute('aria-label'))).toEqual(['时', '分', '秒'])
+  expect(calendar.getByRole('button', { name: '今日' })).toBeTruthy()
+  expect(calendar.queryByRole('button', { name: /此刻|00:00|23:59:59/ })).toBeNull()
+  fireEvent.click(calendar.getByRole('button', { name: '清除' }))
+  expect((field as HTMLInputElement).value).toBe('')
+  expect(screen.queryByRole('dialog', { name: '结束时间' })).toBeNull()
 })
 
 it('adjusts the selected wall-clock day and seconds without applying an unfinished range', async () => {

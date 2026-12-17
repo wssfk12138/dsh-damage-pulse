@@ -25,8 +25,9 @@ export interface ChargeBreakdown {
 export interface ChargeEvent {
   /** 单调递增序号，Client 用它做增量拉取游标。 */
   seq: number
-  /** 本次扣费金额（元，正数），如 0.0174。 */
+  /** 本次扣费金额，旧记录默认为人民币。 */
   cost: number
+  currency?: 'CNY' | 'USD'
   /** 扣费发生时间（epoch ms）。 */
   timestamp: number
   /** Client 应播放的扣血动画类型。 */
@@ -72,7 +73,7 @@ export function recordCharge(
   timestamp: number,
   damageKind: DamageKind,
   breakdown?: ChargeBreakdown,
-  sourceEvent?: { sessionId: string; sourceEventSeq?: number; provider?: string; model?: string },
+  sourceEvent?: { sessionId: string; sourceEventSeq?: number; currency?: 'CNY' | 'USD'; provider?: string; model?: string },
 ): void {
   const identity = sourceEvent?.sourceEventSeq === undefined
     ? undefined
@@ -87,7 +88,7 @@ export function recordCharge(
       if (expired !== undefined) seenSourceEvents.delete(expired)
     }
   }
-  events.push({ seq: ++seqCounter, cost, timestamp, damageKind, ...(sourceEvent?.provider === undefined ? {} : { provider: sourceEvent.provider }), ...(sourceEvent?.model === undefined ? {} : { model: sourceEvent.model }), ...(identity === undefined ? {} : { sourceEvent: identity }), ...(breakdown === undefined ? {} : { breakdown }) })
+  events.push({ seq: ++seqCounter, cost, timestamp, damageKind, ...(sourceEvent?.currency === 'USD' ? { currency: 'USD' } : {}), ...(sourceEvent?.provider === undefined ? {} : { provider: sourceEvent.provider }), ...(sourceEvent?.model === undefined ? {} : { model: sourceEvent.model }), ...(identity === undefined ? {} : { sourceEvent: identity }), ...(breakdown === undefined ? {} : { breakdown }) })
   if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS)
 }
 

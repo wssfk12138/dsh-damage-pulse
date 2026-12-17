@@ -51,10 +51,13 @@ it('shows update failures only in the dismissible error dialog', async () => {
   expect(screen.queryByText(/DOWNLOAD_FAILED/)).toBeNull()
 })
 
-it('labels the QQ control as the user group and no longer renders a star shortcut', () => {
+it('opens the QQ group invitation through the desktop HTTPS handler and keeps the manager open', () => {
   mount()
   const qq = screen.getByRole('link', { name: '加入 QQ 群' })
   expect(qq.textContent).toContain('用户群')
+  expect(qq.getAttribute('href')).toBe('https://qm.qq.com/q/YAJxK5i7Qc')
+  expect(qq.getAttribute('target')).toBe('_blank')
+  expect(qq.getAttribute('rel')?.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']))
   expect(screen.queryByRole('link', { name: /Star/i })).toBeNull()
 })
 

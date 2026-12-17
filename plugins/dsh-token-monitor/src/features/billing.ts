@@ -58,7 +58,7 @@ export function apply(ctx: Context, services: ModuleServices): void {
         cacheHit: { tokens: record.cacheReadTokens, cost: record.costCacheRead },
         cacheMiss: { tokens: record.inputTokens + record.cacheWriteTokens, cost: record.costInput + record.costCacheWrite },
         output: { tokens: record.outputTokens, cost: record.costOutput },
-      }, { sessionId: record.sessionId, sourceEventSeq: record.sourceEventSeq!, provider: record.provider, model: record.model })
+      }, { sessionId: record.sessionId, sourceEventSeq: record.sourceEventSeq!, ...(record.billingRule?.currency ? { currency: record.billingRule.currency } : {}), provider: record.provider, model: record.model })
     },
   }
   ctx.effect(() => {

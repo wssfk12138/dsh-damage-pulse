@@ -34,18 +34,10 @@ interface Filters {
   from: string
   to: string
 }
-// Mirror the server's Beijing calendar boundaries when a preset is explicitly
-// chosen. Background refreshes must never overwrite a date being edited.
-function presetDates(range: UsageSummaryRange) {
-  const now = Date.now()
-  const daysBack = range === '30d' ? 29 : range === '7d' ? 6 : range === 'yesterday' ? 1 : 0
-  const first = beijingDateTime(now - daysBack * 86_400_000).slice(0, 10)
-  return {
-    from: range === 'all' ? '' : first + 'T00:00:00',
-    to: range === 'yesterday' ? first + 'T23:59:59' : beijingDateTime(now),
-  }
+const initialFilters = (): Filters => {
+  const now = beijingDateTime(Date.now())
+  return { provider: '', tab: 'usage', range: 'today', model: '', project: '', session: '', errorType: '', cancelled: false, size: 20, from: now.slice(0, 10) + 'T00:00:00', to: now }
 }
-const initialFilters = (): Filters => ({ provider: '', tab: 'usage', range: 'today', model: '', project: '', session: '', errorType: '', cancelled: false, size: 20, ...presetDates('today') })
 const geometryKey = 'token-monitor.details.geometry.v1'
 const initialRect = { x: 40, y: 60, width: 1100, height: 650 }
 /** Height the portaled column list may grow to before it scrolls (see .menuSurface). */
@@ -188,12 +180,11 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
     const from = parseBeijing(dates.from), to = parseBeijing(dates.to)
     setAppliedCustom(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to >= from ? { from, to: to + 999 } : undefined)
   }
+  // Presets change the shared range without replacing the user's custom draft.
   const changeRange = (range: UsageSummaryRange) => {
     change({ range })
-    setDates(presetDates(range))
     setAppliedCustom(undefined)
   }
-  const unbounded = filters.range === 'all' && !dates.from
   const customActive = !!appliedCustom && dates.from === filters.from && dates.to === filters.to
   const resetFilters = () => {
     if (!window.confirm(t('resetConfirm'))) return
@@ -269,7 +260,7 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
         </>
       case 'reasoningTokens': return <span title={row.reasoningTokens === undefined ? t('unknown') : String(row.reasoningTokens)}>{row.reasoningTokens === undefined ? t('unknown') : compactTokens(row.reasoningTokens)}</span>
       case 'reasoningEffort': return row.reasoningEffort ?? t('unknown')
-      case 'fee': return <div className={styles.feeCell}><span>{row.billingStatus === 'unpriced' ? t('unpriced') : row.billingStatus === 'disabled' ? t('disabled') : row.cost === undefined ? t('unknown') : '¥' + row.cost.toFixed(6)}</span><button type="button" className={styles.feeInfo} aria-label={t('feeDetails')} aria-expanded={feePopover?.row.id === row.id} aria-controls="token-monitor-fee-popover"
+      case 'fee': return <div className={styles.feeCell}><span>{row.billingStatus === 'unpriced' ? t('unpriced') : row.billingStatus === 'disabled' ? t('disabled') : row.cost === undefined ? t('unknown') : (row.feeExplanation?.rule?.currency === 'USD' ? '$' : '¥') + row.cost.toFixed(6)}</span><button type="button" className={styles.feeInfo} aria-label={t('feeDetails')} aria-expanded={feePopover?.row.id === row.id} aria-controls="token-monitor-fee-popover"
         onPointerEnter={(event) => { showFee(row, event.currentTarget) }} onPointerLeave={scheduleFeeHide}
         onFocus={(event) => { if (!restoringFeeFocus.current) showFee(row, event.currentTarget) }} onBlur={scheduleFeeHide}
         onClick={(event) => { const anchor = event.currentTarget; clearFeeHide(); setFeePopover(current => current?.row.id === row.id && current.pinned ? undefined : { row, anchor, pinned: true }) }}><span aria-hidden="true">i</span></button></div>
@@ -304,10 +295,10 @@ export function UsageDetailsWindow({ onClose, t, billingInstalled = true }: {
       <div className={styles.top}>
         <UsageOverview showPresets={!showFilters} billingInstalled={billingInstalled} t={t} compact={shown.width < 750} range={filters.range} appliedCustom={filters.range === 'custom' ? appliedCustom : undefined} provider={filters.provider} providers={data?.providers ?? []} onProviderChange={(provider) => { change({ provider, model: '' }) }} onRangeChange={changeRange} refresh={{ state: usage.summary, onRefresh: reload }} />
         <div className={styles.controls} hidden={!showFilters}>
-          <div className={styles.filters} role="group" aria-label={t('time')}>
-            <label data-unbounded={unbounded ? t('noStart') : undefined}>{t('from')}<DateInput t={t} label={t('from')} value={dates.from} change={from => setDates(value => ({ ...value, from }))} /></label>
+          <div className={styles.timeFilters} role="group" aria-label={t('time')}>
+            <label>{t('from')}<DateInput t={t} label={t('from')} value={dates.from} change={from => setDates(value => ({ ...value, from }))} /></label>
             <label>{t('to')}<DateInput t={t} label={t('to')} value={dates.to} change={to => setDates(value => ({ ...value, to }))} /></label>
-            <Button variant="outline" className={styles.apply} disabled={unbounded} aria-current={customActive ? 'true' : undefined} onClick={applyCustom}>{t('apply')}</Button>
+            <Button variant="outline" aria-current={customActive ? 'true' : undefined} onClick={applyCustom}>{t('apply')}</Button>
             <div className={styles.presets} role="group" aria-label={t('overviewRange')}>
               {(['all', '30d', '7d', 'yesterday', 'today'] as const).map(range =>
                 <Pill key={range} active={filters.range === range} aria-pressed={filters.range === range}

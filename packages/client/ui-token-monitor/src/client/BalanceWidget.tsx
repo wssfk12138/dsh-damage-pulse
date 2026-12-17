@@ -370,6 +370,7 @@ interface RawChargeEvent {
   id?: string
   seq: number
   cost: number
+  currency?: 'CNY' | 'USD'
   timestamp: number
   kind?: 'hit' | 'output' | 'miss'
   damageKind?: 'normal' | 'miss'
@@ -1168,8 +1169,8 @@ export function BalanceWidget({
           }
           for (const part of parts) {
             if (!Number.isFinite(part.cost) || part.cost <= 0) continue
-            const localDebit = isOfficialRoute(scope?.provider) && lastBalanceSnapshot.current?.currency === 'CNY' ? part.cost : undefined
-            trigger(`${eventId}-${part.suffix}`, `-${fmtCost(part.cost)}¥`, 'red', part.kind, part.label, event.seq, localDebit)
+            const localDebit = isOfficialRoute(scope?.provider) && lastBalanceSnapshot.current?.currency === (event.currency ?? 'CNY') ? part.cost : undefined
+            trigger(`${eventId}-${part.suffix}`, `-${fmtCost(part.cost)}${event.currency === 'USD' ? '$' : '¥'}`, 'red', part.kind, part.label, event.seq, localDebit)
           }
         }
       } catch {

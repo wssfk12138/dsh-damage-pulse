@@ -2,7 +2,6 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import { createPortal } from 'react-dom'
 import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DetailTranslate } from './detail-locales.ts'
-import { beijingDateTime } from './detail-model.ts'
 import { overlayTopMargin } from './window-frame.tsx'
 import { useEscapeDismiss } from './useEscapeDismiss.ts'
 import css from './DetailPicker.module.css'
@@ -122,7 +121,7 @@ export function DateInput({ t, label, value, change, dayOnly = false }: {
   const [anchor, setAnchor] = useState<HTMLInputElement>()
   const [cursor, setCursor] = useState('')
   const id = useId()
-  const today = beijingDateTime(Date.now()).slice(0, 10)
+  const today = iso(new Date(Date.now() + 8 * 3600000))
   const [date, clock] = value.split('T')
   const parts = (clock || '00:00:00').split(':')
   const time = [0, 1, 2].map(i => parts[i] || '00')
@@ -139,8 +138,8 @@ export function DateInput({ t, label, value, change, dayOnly = false }: {
     next.setUTCFullYear(nextYear, nextMonth, 1)
     if (valid(next)) setCursor(iso(next))
   }
-  const choose = (day: string, at = time.join(':')) => {
-    change(dayOnly || !day ? day : day + 'T' + at)
+  const choose = (day: string) => {
+    change(dayOnly || !day ? day : day + 'T' + time.join(':'))
     close(); anchor?.focus({ preventScroll: true })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -205,15 +204,10 @@ export function DateInput({ t, label, value, change, dayOnly = false }: {
         </div>
         <div className={css.foot}>
           <button type="button" onClick={() => choose('')}>{t('pickerClear')}</button>
-          {!dayOnly && <>
-            <button type="button" onClick={() => choose(date || today, '00:00:00')}>00:00</button>
-            <button type="button" onClick={() => choose(date || today, '23:59:59')}>23:59:59</button>
-          </>}
           <button type="button" onClick={() => choose(today)}>{t('today')}</button>
         </div>
       </div>
       {!dayOnly && <div className={css.clock}>
-        <div className={css.units} aria-hidden="true">{units.map(unit => <span key={unit}>{unit}</span>)}</div>
         {time.map((part, i) => <div key={i} role="listbox" aria-label={units[i]} ref={el => {
           const chosen = el?.querySelector<HTMLElement>('[aria-selected=true]')
           if (el && chosen) el.scrollTop = chosen.offsetTop - el.clientHeight / 2 + chosen.offsetHeight / 2
@@ -231,10 +225,6 @@ export function DateInput({ t, label, value, change, dayOnly = false }: {
                 change((date || today) + 'T' + next.join(':'))
               }}>{pad(n)}</button>)}
         </div>)}
-        <button type="button" onClick={() => {
-          const now = beijingDateTime(Date.now())
-          choose(now.slice(0, 10), now.slice(11))
-        }}>{t('pickerNow')}</button>
       </div>}
     </div>
   </Popup></>

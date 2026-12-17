@@ -24,20 +24,13 @@
 .grid span { line-height: 28px; color: var(--dsw-alias-detail-muted); }
 .grid [data-outside=true] { color: var(--dsw-alias-detail-muted); opacity: .8; }
 .grid [aria-current=date] { box-shadow: inset 0 0 0 1px var(--dsw-alias-detail-brand); }
-.foot { border-top: 1px solid var(--tm-glass-rule); }
-.foot button { padding: 0 4px; color: var(--dsw-alias-detail-brand); }
-.clock {
-  display: grid; grid-template-columns: repeat(3, clamp(26px,9vw,43px)); grid-template-rows: 28px 202px 28px;
-  column-gap: 2px; padding-left: 6px; border-left: 1px solid var(--tm-glass-rule); }
-.units { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; color: var(--dsw-alias-detail-muted); font-size: 11px; line-height: 28px; }
-.clock > button { grid-column: 1 / -1; color: var(--dsw-alias-detail-brand); background: var(--tm-glass-tint); }
-.clock > [role=listbox] { position: relative; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.foot button { padding: 0 6px; color: var(--dsw-alias-detail-brand); }
+.clock { display: flex; gap: 2px; padding-left: 6px; border-left: 1px solid var(--tm-glass-rule); }
+.clock > div { position: relative; max-height: 258px; width: clamp(25px,9vw,43px); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .clock button { display: block; width: 100%; min-width: 23px; }
 @media (max-width: 420px) {
   .calendar { gap: 5px; }
   .clock { padding-left: 3px; }
-  .clock > [role=listbox] { scrollbar-width: none; }
-  .foot { font-size: 12px; }
-  .foot button { padding: 0 2px; }
+  .clock > div { scrollbar-width: none; }
   .nav select { width: 48px; }
 }

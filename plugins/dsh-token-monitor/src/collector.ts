@@ -138,7 +138,7 @@ export function attachCollector(
       cacheHit: { tokens: record.cacheReadTokens, cost: record.costCacheRead },
       cacheMiss: { tokens: record.inputTokens + record.cacheWriteTokens, cost: record.costInput + record.costCacheWrite },
       output: { tokens: record.outputTokens, cost: record.costOutput },
-    }, { sessionId: record.sessionId, sourceEventSeq: event.seq, provider: record.provider, model: record.model })
+    }, { sessionId: record.sessionId, sourceEventSeq: event.seq, ...(record.billingRule?.currency ? { currency: record.billingRule.currency } : {}), provider: record.provider, model: record.model })
     options.onPersistedRecord?.(record, damageKind)
 
     // 追加「单次用量」仅日志事件，供 Web Client 回放渲染单次用量行（F1）。

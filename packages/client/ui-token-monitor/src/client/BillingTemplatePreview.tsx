@@ -14,7 +14,7 @@ export function BillingTemplatePreview({ rule, t }: { rule: BillingModelRule; t:
   const time = (minutes: number) => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
   return <div className={css.stack}>
     <p>{t('billingMultiplier')}: {rule.multiplier} · {t(rule.mode === 'fixed' ? 'billingFixed' : 'billingPeakMode')}</p>
-    <p>{t('billingRate')} · {[t('billingInput'), t('billingCache'), t('billingCacheWrite'), t('billingOutput')].join(' / ')}</p>
+    <p>{t(rule.currency === 'USD' ? 'billingRateUsd' : 'billingRate')} · {[t('billingInput'), t('billingCache'), t('billingCacheWrite'), t('billingOutput')].join(' / ')}</p>
     {(rule.mode === 'fixed' ? ['fixed'] as const : ['peak', 'offPeak'] as const).map((mode) => {
       const tiers = mode === 'fixed' ? rule.tiers : (mode === 'peak' ? rule.peakTiers : rule.offPeakTiers) ?? rule.tiers
       return <div key={mode}>

@@ -212,6 +212,7 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
   const [snapshot, setSnapshot] = useState<BillingSnapshot>()
   const [templates, setTemplates] = useState<BillingRules>()
   const [templatesFailed, setTemplatesFailed] = useState(false)
+  const [templateQuery, setTemplateQuery] = useState('')
   const [templateId, setTemplateId] = useState('')
   const [previewTemplate, setPreviewTemplate] = useState<BillingModelRule>()
   const [draft, setDraft] = useState<BillingRules>()
@@ -359,10 +360,17 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
   const selectedKey = modelKey({ provider: selectedProvider, model: selectedModel })
   const templateRows = templates?.providers.flatMap(provider => provider.models.map(rule => ({ id: provider.provider + '/' + rule.model, rule }))) ?? []
   const currentTemplate = templateRows.find(item => item.id === (rule?.source?.templateId ?? selectedProvider + '/' + selectedModel))
-  const chosenTemplate = templateRows.find(item => item.id === templateId) ?? currentTemplate
+  const templateFilter = templateQuery.trim().toLowerCase()
+  const groups = (templates?.providers ?? []).map(group => ({
+    ...group, models: group.models.filter(item => !templateFilter ||
+      [group.provider, item.model, item.source?.name, item.currency].join(' ').toLowerCase().includes(templateFilter)),
+  })).filter(group => group.models.length)
+  const firstMatch = groups[0]?.models[0]
+  const chosenTemplate = templateRows.find(item => item.id === templateId) ??
+    (templateFilter ? firstMatch && { id: groups[0]!.provider + '/' + firstMatch.model, rule: firstMatch } : currentTemplate)
 
   const select = (provider: string, model = '') => {
-    setPreviewTemplate(undefined); setTemplateId('')
+    setPreviewTemplate(undefined); setTemplateId(''); setTemplateQuery('')
     setSelectedProvider(provider)
     setSelectedModel(model)
     setProviderOpen(false)
@@ -381,7 +389,8 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
     setDraft(current => current && updateProvider(current, (provider) => {
       const previous = provider.models.find(model => model.model === selectedModel)
       const model = previous ?? emptyBillingRule(selectedModel)
-      const next = { ...model, ...patch,
+      // A template replaces every price tier, including optional period overrides.
+      const next = { ...(patch.source ? emptyBillingRule(selectedModel) : model), ...patch,
         ...(patch.source ? { source: patch.source } : model.source ? { source: { ...model.source, modified: true } } : {}),
       }
       return { ...provider, models: previous ? provider.models.map(item => item === previous ? next : item) : [...provider.models, next] }
@@ -565,25 +574,39 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
             <BillingSourceDetails source={rule.source} t={t} />
             {currentTemplate?.rule.source && rule.source && currentTemplate.rule.source.version !== rule.source.version && <p role="status">{t('billingTemplateChanged')}</p>}
             {templatesFailed ? <div role="alert">{t('billingTemplatesFailed')}<Button onClick={() => { void loadTemplates() }}>{t('billingRetry')}</Button></div> : <div className={css.templates}>
+              <input type="search" aria-label={t('billingTemplateSearch')} placeholder={t('billingTemplateSearch')}
+                value={templateQuery} onChange={({ target }) => { setTemplateQuery(target.value); setTemplateId(''); setPreviewTemplate(undefined) }} />
               <select aria-label={t('billingTemplatePreview')} value={chosenTemplate?.id ?? ''} onChange={(event) => { setTemplateId(event.target.value); setPreviewTemplate(undefined) }}>
-                <option value="">{t('billingNoTemplate')}</option>
-                {templateRows.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}
+                <option value="">{t(templateFilter && !groups.length ? 'billingNoResults' : 'billingNoTemplate')}</option>
+                {groups.map(group => <optgroup key={group.provider} label={group.models[0]?.source?.name ?? group.provider}>
+                  {group.models.map(item => <option key={item.model} value={group.provider + '/' + item.model}>{item.model} · {item.currency ?? 'CNY'}{item.source?.referenceOnly ? ' · ' + t('billingReferenceOnly') : ''}</option>)}
+                </optgroup>)}
               </select>
-              <Button disabled={!chosenTemplate} onClick={() => { setPreviewTemplate(chosenTemplate?.rule) }}>{t('billingTemplatePreview')}</Button>
+              <Button disabled={!chosenTemplate} onClick={() => { setPreviewTemplate(chosenTemplate && { ...chosenTemplate.rule, multiplier: rule.multiplier }) }}>{t('billingTemplatePreview')}</Button>
             </div>}
             {previewTemplate && <section className={css.source} aria-label={t('billingTemplatePreview')}>
-              <p>{t('billingTemplateWarning')}</p>
-              <h4>{t('billingCurrentDraft')}</h4><BillingTemplatePreview rule={rule} t={t} />
-              <h4>{t('billingNewTemplate')}</h4><BillingTemplatePreview rule={previewTemplate} t={t} />
-              <div className={css.actions}><Button onClick={() => {
+              {previewTemplate.source?.referenceOnly ? <p>{t('billingReferenceHint')}</p> : <>
+                <p>{t('billingTemplateWarning')}</p>
+                <h4>{t('billingCurrentDraft')}</h4><BillingTemplatePreview rule={rule} t={t} />
+              </>}
+              <h4>{t('billingNewTemplate')} · {previewTemplate.model}</h4>
+              <p>{previewTemplate.source?.conversionBasis}</p>
+              {previewTemplate.source?.referenceOnly
+                ? <BillingSourceDetails source={previewTemplate.source} t={t} />
+                : <BillingTemplatePreview rule={previewTemplate} t={t} />}
+              <div className={css.actions}>{!previewTemplate.source?.referenceOnly && <Button onClick={() => {
                 update({ ...structuredClone(previewTemplate), model: rule.model, enabled: rule.enabled })
-                setMultipliers(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== selectedKey)))
                 setPreviewTemplate(undefined)
-              }}>{t('billingTemplateApply')}</Button><Button onClick={() => { setPreviewTemplate(undefined) }}>{t('billingTemplateCancel')}</Button></div>
+              }}>{t('billingTemplateApply')}</Button>}<Button onClick={() => { setPreviewTemplate(undefined) }}>{t('billingTemplateCancel')}</Button></div>
             </section>}
             <label className={css.checkbox}>
               <input type="checkbox" checked={rule.enabled} onChange={(event) => { update({ enabled: event.target.checked }) }} />
               {t('billingModelEnabled')}
+            </label>
+            <label className={css.multiplier}>{t('billingSettlement')}
+              <select value={rule.currency ?? 'CNY'} onChange={({ target }) => { update({ currency: target.value === 'USD' ? 'USD' : 'CNY' }) }}>
+                <option value="CNY">CNY · ¥</option><option value="USD">USD · $</option>
+              </select>
             </label>
             <label className={css.multiplier}>{t('billingMultiplier')}
               <input type="text" inputMode="decimal" value={multipliers[selectedKey] ?? String(rule.multiplier)}
@@ -612,7 +635,7 @@ export function BillingRulesPanel({ onClose, loadModelCatalog, billingEvents, t 
               })}
             </>}
             {rule.mode === 'fixed' && <>
-              <PriceFields t={t} title={t('billingRate')}
+              <PriceFields t={t} title={t(rule.currency === 'USD' ? 'billingRateUsd' : 'billingRate')}
                 price={rule.fixed} onChange={(fixed) => { update({ fixed }) }} />
               <h4>{t('billingTiers')}</h4><p className={css.hint}>{t('billingTierHint')}</p>
               <TierFields t={t} tiers={rule.tiers ?? []} onChange={(tiers) => { update({ tiers }) }} />

@@ -1,4 +1,4 @@
-/** Browser-safe, Host-global billing configuration. Rates are CNY per million tokens. */
+/** Browser-safe, Host-global billing configuration. Rates are per million tokens in the rule's currency. */
 export interface BillingPrice {
   input: number | null
   cacheHit: number | null
@@ -17,6 +17,8 @@ export interface BillingPeriod { days: number[]; start: number; end: number }
 
 /** Exact provider/model rules never fall back to another model's price. */
 export interface BillingModelRule {
+  /** Missing on legacy rules, which settled in CNY irrespective of source metadata. */
+  currency?: 'CNY' | 'USD'
   model: string
   enabled: boolean
   multiplier: number
@@ -40,6 +42,8 @@ export interface BillingSource {
   url?: string
   verifiedAt: string | null
   effectiveAt?: string
+  /** Lookup-only rates where the host does not provide billable media quantities. */
+  referenceOnly?: boolean
   originalCurrency: string
   originalUnit: string
   conversionBasis: string
@@ -97,7 +101,7 @@ function price(value: unknown): BillingPrice {
   return { input: row.input as number | null, cacheHit: row.cacheHit as number | null, output: row.output as number | null, ...('cacheWrite' in row ? { cacheWrite: row.cacheWrite as Exclude<BillingPrice['cacheWrite'], undefined> } : {}) }
 }
 function source(value: unknown): BillingSource {
-  const row = object(value, ['templateId', 'version', 'name', 'url', 'verifiedAt', 'effectiveAt', 'originalCurrency', 'originalUnit', 'conversionBasis', 'modified'])
+  const row = object(value, ['templateId', 'version', 'name', 'url', 'verifiedAt', 'effectiveAt', 'originalCurrency', 'originalUnit', 'conversionBasis', 'referenceOnly', 'modified'])
   const date = (value: unknown) => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) throw new TypeError('Invalid source date')
     return value
@@ -107,6 +111,7 @@ function source(value: unknown): BillingSource {
   return { templateId: id(row.templateId), version: id(row.version), name: id(row.name),
     ...(url ? { url } : {}), verifiedAt: row.verifiedAt === null ? null : date(row.verifiedAt),
     ...(row.effectiveAt === undefined ? {} : { effectiveAt: date(row.effectiveAt) }),
+    ...(row.referenceOnly === undefined ? {} : { referenceOnly: bool(row.referenceOnly) }),
     originalCurrency: id(row.originalCurrency), originalUnit: id(row.originalUnit),
     conversionBasis: id(row.conversionBasis), modified: bool(row.modified) }
 }
@@ -140,7 +145,8 @@ export function validateBillingRules(value: unknown): BillingRules {
     const provider = object(value, ['provider', 'enabled', 'models'])
     if (!Array.isArray(provider.models) || provider.models.length > 5000) throw new TypeError('Invalid models')
     return { provider: id(provider.provider), enabled: bool(provider.enabled), models: unique(provider.models.map((value) => {
-      const model = object(value, ['model', 'enabled', 'multiplier', 'mode', 'fixed', 'peak', 'offPeak', 'periods', 'tiers', 'peakTiers', 'offPeakTiers', 'source'])
+      const model = object(value, ['model', 'currency', 'enabled', 'multiplier', 'mode', 'fixed', 'peak', 'offPeak', 'periods', 'tiers', 'peakTiers', 'offPeakTiers', 'source'])
+      if (model.currency !== undefined && model.currency !== 'CNY' && model.currency !== 'USD') throw new TypeError('Invalid billing currency')
       if (model.mode !== 'fixed' && model.mode !== 'peak') throw new TypeError('Invalid price mode')
       if (!Array.isArray(model.periods) || model.periods.length > 50) throw new TypeError('Invalid peak periods')
       const periods = model.periods.map((value) => {
@@ -168,6 +174,7 @@ export function validateBillingRules(value: unknown): BillingRules {
         tierFields[key] = tiers
       }
       return {
+        ...(model.currency === undefined ? {} : { currency: model.currency }),
         model: id(model.model), enabled: bool(model.enabled), multiplier: normalizeMultiplier(model.multiplier), mode: model.mode,
         fixed: price(model.fixed), peak: price(model.peak), offPeak: price(model.offPeak), periods, ...tierFields,
         ...(model.source === undefined ? {} : { source: source(model.source) }),

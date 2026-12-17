@@ -20,8 +20,9 @@ export function FeeExplanation({ row, t }: { row: DetailRow; t: DetailTranslate 
     { costKey: 'feeOutputCost', tokenKey: 'feeOutputTokens', rateKey: 'feeOutputRate', count: row.outputTokens, rate: rate?.output, cost: facts?.costOutput, tone: css.feeOutput },
   ] as const
   const value = (item: number | undefined | null) => item === undefined ? t('unknown') : item === null ? t('unpriced') : String(item)
-  const money = (item: number | undefined | null) => typeof item === 'number' ? '¥' + item.toFixed(6) : value(item)
-  const rateValue = (item: number | undefined | null) => typeof item === 'number' ? t('feeRateValue', { rate: item }) : value(item)
+  const symbol = facts?.rule?.currency === 'USD' ? '$' : '¥'
+  const money = (item: number | undefined | null) => typeof item === 'number' ? symbol + item.toFixed(6) : value(item)
+  const rateValue = (item: number | undefined | null) => typeof item === 'number' ? t('feeRateValue', { symbol, rate: item }) : value(item)
   return <div className={css.explanation}>
     <h2>{t('feeDetails')}</h2>
     <dl className={css.feeFields}>{categories.map(item =>

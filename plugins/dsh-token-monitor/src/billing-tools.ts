@@ -13,10 +13,10 @@ import { OFFICIAL_PROVIDER_ID } from './pricing.ts'
 
 const rate = { oneOf: [{ type: 'number' }, { type: 'null' }] } as const
 const prices = { type: 'object', additionalProperties: false, properties: {
-  input: { ...rate, description: 'Uncached input CNY per million tokens; null means unpriced.' },
-  cacheHit: { ...rate, description: 'Cached input CNY per million tokens; null means unpriced.' },
-  cacheWrite: { oneOf: [{ type: 'number' }, { type: 'null' }, { type: 'string', enum: ['input'] }], description: 'Cache write CNY per million tokens. input inherits uncached input; null is unpriced; 0 is free. Omission preserves the current choice.' },
-  output: { ...rate, description: 'Output CNY per million tokens; null means unpriced.' },
+  input: { ...rate, description: 'Uncached input per million tokens in the model currency; null means unpriced.' },
+  cacheHit: { ...rate, description: 'Cached input per million tokens in the model currency; null means unpriced.' },
+  cacheWrite: { oneOf: [{ type: 'number' }, { type: 'null' }, { type: 'string', enum: ['input'] }], description: 'Cache write per million tokens in the model currency. input inherits uncached input; null is unpriced; 0 is free. Omission preserves the current choice.' },
+  output: { ...rate, description: 'Output per million tokens in the model currency; null means unpriced.' },
 } } as const
 const tiers = { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
   maxInputTokens: { oneOf: [{ type: 'integer' }, { type: 'null' }], required: true, description: 'Inclusive total-input ceiling; final tier must be null.' },
@@ -36,7 +36,7 @@ export function registerBillingTools(ctx: Context, store: TokenMonitorStore, han
     toolCtx.effect(() => () => work.stop(), 'token-monitor: billing tool operations')
     toolCtx.effect(() => toolCtx.tools.register(defineTool({
       name: 'token_monitor_billing_get',
-      description: 'Read Host-global model billing rules and their revision. Only currently available models are listed. Each group reports ruleProvider/ruleSource: the provider entry that actually governs billing, and whether it is an explicit saved entry or inherits the shared official-family rules. enabled and each model rule come from that governing entry, so an inherited account route no longer reads as disabled. enabled alone does not prove every model has complete prices; check model.hasRule. Use exact provider/model IDs from this result before updating prices. Rates are CNY per million tokens; no currency conversion. Does not change settings or historical costs.',
+      description: 'Read Host-global model billing rules and their revision. Only currently available models are listed. Each group reports ruleProvider/ruleSource: the provider entry that actually governs billing, and whether it is an explicit saved entry or inherits the shared official-family rules. enabled and each model rule come from that governing entry, so an inherited account route no longer reads as disabled. enabled alone does not prove every model has complete prices; check model.hasRule. Use exact provider/model IDs from this result before updating prices. Rates are per million tokens in the model currency; no currency conversion. Does not change settings or historical costs.',
       parameters: { provider: { type: 'string', description: 'Optional exact provider ID.' }, model: { type: 'string', description: 'Optional exact model ID; provide provider too.' } },
       output,
       async execute(args, exec) {
@@ -51,10 +51,10 @@ export function registerBillingTools(ctx: Context, store: TokenMonitorStore, han
         }))
         exec.signal.throwIfAborted()
         const snapshot = readBillingSnapshot(store, handle)
-        return { revision: snapshot.revision, currency: 'CNY', priceUnit: 'per million tokens', timezone: 'Asia/Shanghai', groups: groups.map(group => {
+        return { revision: snapshot.revision, priceUnit: 'per million tokens', timezone: 'Asia/Shanghai', groups: groups.map(group => {
           const { owner, source } = resolveBillingProvider(snapshot.rules, group.provider)
           return { ...group, enabled: owner?.enabled ?? false, ruleProvider: owner?.provider ?? null, ruleSource: source, models: group.models.map(model => ({
-            ...model, hasRule: owner?.models.some(item => item.model === model.model) ?? false,
+            ...model, currency: owner?.models.find(item => item.model === model.model)?.currency ?? 'CNY', hasRule: owner?.models.some(item => item.model === model.model) ?? false,
             rule: owner?.models.find(item => item.model === model.model) ?? emptyBillingRule(model.model),
           })) }
         }) } as unknown as JsonValue
@@ -64,11 +64,12 @@ export function registerBillingTools(ctx: Context, store: TokenMonitorStore, han
     })), 'token-monitor: read billing tool')
     toolCtx.effect(() => toolCtx.tools.register(defineTool({
       name: 'token_monitor_billing_update',
-      description: 'Save only the requested fields for one available provider/model. Call token_monitor_billing_get first and supply its expectedRevision, its exact provider/model IDs, and respect ruleSource. When a provider inherits the shared official-family rules (ruleSource official-family), this tool refuses the update with INHERITED_BILLING_RULES and saves nothing, because creating a partial account entry would shadow the inherited prices. Change the shared prices in the existing billing settings instead. Changes are Host-global and apply to requests started after this update; in-flight and historical costs keep their original rules. Preserve unspecified fields and other models. On revision conflict read again; never blindly retry. Prices are CNY per million tokens, multiplier must be positive. Change prices only when requested by the user; do not invent rates. providerEnabled affects every model under that provider.',
+      description: 'Save only the requested fields for one available provider/model. Call token_monitor_billing_get first and supply its expectedRevision, its exact provider/model IDs, and respect ruleSource. When a provider inherits the shared official-family rules (ruleSource official-family), this tool refuses the update with INHERITED_BILLING_RULES and saves nothing, because creating a partial account entry would shadow the inherited prices. Change the shared prices in the existing billing settings instead. Changes are Host-global and apply to requests started after this update; in-flight and historical costs keep their original rules. Preserve unspecified fields and other models. On revision conflict read again; never blindly retry. Prices are per million tokens in the model currency, multiplier must be positive. Change prices only when requested by the user; do not invent rates. providerEnabled affects every model under that provider.',
       parameters: {
         provider: { type: 'string', required: true }, model: { type: 'string', required: true }, expectedRevision: { type: 'integer', required: true },
         providerEnabled: { type: 'boolean', description: 'Explicit provider-wide billing switch; a newly created provider defaults to disabled.' },
         patch: { type: 'object', additionalProperties: false, required: true, properties: {
+          currency: { type: 'string', enum: ['CNY', 'USD'], description: 'Settlement currency. No conversion. Omitted legacy rules use CNY.' },
           enabled: { type: 'boolean' }, multiplier: { type: 'number' }, mode: { type: 'string', enum: ['fixed', 'peak'] },
           fixed: prices, peak: prices, offPeak: prices,
           periods: { type: 'array', description: 'Replace peak periods in Beijing time. Split cross-midnight periods. Sunday=0; start inclusive, end exclusive.', items: { type: 'object', additionalProperties: false, properties: { days: { type: 'array', items: { type: 'integer' }, required: true }, start: { type: 'integer', required: true, description: 'Minute of day, 0..1439.' }, end: { type: 'integer', required: true, description: 'Minute of day, 1..1440.' } } } },

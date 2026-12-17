@@ -16,6 +16,9 @@ export interface UsageSummary {
   from: string | null
   to: string
   spendCny: number | null
+  spendUsd?: number
+  costPer100mTokensUsd?: number | null
+  activeDaySpendUsd?: number
   requestCount: number
   totalTokens: number
   cacheHitTokens: number
@@ -100,8 +103,12 @@ export function summarizeUsage(records: readonly UsageRecord[], range: UsageSumm
     return (from === null || date >= from) && date <= to
   })
   const priced = selected.filter(record => record.billingStatus === undefined || record.billingStatus === 'priced')
-  const spendCny = priced.reduce((sum, record) => sum + record.cost, 0)
-  const pricedTokens = priced.reduce((sum, record) => sum + record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens + record.outputTokens, 0)
+  const yuan = priced.filter(row => row.billingRule?.currency !== 'USD')
+  const dollars = priced.filter(row => row.billingRule?.currency === 'USD')
+  const amount = (rows: UsageRecord[]) => rows.reduce((sum, row) => sum + row.cost, 0)
+  const tokens = (rows: UsageRecord[]) => rows.reduce((sum, row) => sum + row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens + row.outputTokens, 0)
+  const spendCny = amount(yuan), pricedTokens = tokens(yuan)
+  const spendUsd = amount(dollars), usdTokens = tokens(dollars)
   const inputTokens = selected.reduce((sum, record) => sum + record.inputTokens, 0)
   const outputTokens = selected.reduce((sum, record) => sum + record.outputTokens, 0)
   const cacheHitTokens = selected.reduce((sum, record) => sum + record.cacheReadTokens, 0)
@@ -116,19 +123,24 @@ export function summarizeUsage(records: readonly UsageRecord[], range: UsageSumm
   const activeDays = new Set(dates).size
   const combined = spendCny + serviceRows.reduce((sum,row) => sum + (row.cost ?? 0), 0)
   const totalTokens = inputTokens + cacheHitTokens + cacheWriteTokens + outputTokens
-  const roundedSpend = dates.length > 0 && !priced.length && !serviceRows.some(row => row.cost !== undefined) ? null : Math.round(combined * 1000000) / 1000000
+  const roundedSpend = dates.length > 0 && !yuan.length && !serviceRows.some(row => row.cost !== undefined) ? null : Math.round(combined * 1000000) / 1000000
+  // Preserve legacy day counts on CNY-only ledgers. Mixed ledgers use each currency's own active days.
+  const cnyDays = dollars.length ? new Set([...yuan, ...serviceRows].map(row => beijingDate(row.timestamp))).size : activeDays
+  const usdDays = new Set(dollars.map(row => beijingDate(row.timestamp))).size
   return {
     ...(statementUnavailable && (!provider || isOfficialProvider(provider)) ? { statementUnavailable: true } : {}),
     range,
     from: dates.length ? from ?? dates.reduce((a,b) => a < b ? a : b) : null,
     to,
     spendCny: roundedSpend,
+    ...(usdDays ? { spendUsd, costPer100mTokensUsd: usdTokens ? spendUsd / usdTokens * 100000000 : null,
+      activeDaySpendUsd: spendUsd / usdDays } : {}),
     requestCount: selected.length + serviceRows.reduce((sum, row) => sum + serviceRequests(row), 0),
     totalTokens,
     cacheHitTokens,
     cacheHitRate: inputTokens + cacheHitTokens > 0 ? cacheHitTokens / (inputTokens + cacheHitTokens) : 0,
     activeDays,
     costPer100mTokensCny: pricedTokens > 0 && roundedSpend !== null ? spendCny / pricedTokens * 100000000 : null,
-    activeDaySpendCny: activeDays > 0 && roundedSpend !== null ? roundedSpend / activeDays : null,
+    activeDaySpendCny: cnyDays > 0 && roundedSpend !== null ? roundedSpend / cnyDays : null,
   }
 }

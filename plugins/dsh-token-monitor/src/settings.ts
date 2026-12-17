@@ -22,7 +22,7 @@ import {
   type TokenMonitorSettingsPatchRequest,
   type TokenMonitorSettingsSnapshot,
 } from '@deepseek-ai/dsh-token-monitor-contract'
-import { defaultBillingRules } from './billing.ts'
+import { defaultBillingRules, officialBillingTemplates } from './billing-templates.ts'
 import { registerProtectedRoute } from './http-trust.ts'
 import { PluginStoreConflictError, type TokenMonitorStore } from './plugin-store.ts'
 import { createSettingsHandle, type TokenMonitorSettingsHandle } from './settings-handle.ts'
@@ -231,14 +231,14 @@ export function registerTokenMonitorSettingsRoute(
  */
 export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorStore, handle: TokenMonitorSettingsHandle): void {
   ctx.effect(() => {
-    const clients = new Set<ServerResponse>()
+    // A complete catalog can exceed the socket high-water mark in a single
+    // write. Node has accepted that frame. Coalesce subsequent updates until
+    // drain instead of dropping a healthy connection or buffering every edit.
+    const clients = new Map<ServerResponse, (frame: string) => void>()
     const snapshot = () => readBillingSnapshot(store, handle)
     const publish = () => {
       const data = `data: ${JSON.stringify(snapshot())}\n\n`
-      for (const client of clients) {
-        // Slow readers reconnect and receive the latest complete snapshot.
-        if (!client.write(data)) client.destroy()
-      }
+      for (const send of clients.values()) send(data)
     }
     // 自有状态与活配置任一变化都推送一次完整快照。
     const unwatch = store.subscribe(publish)
@@ -249,12 +249,26 @@ export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorS
       handler: (request, response) => {
         if (request.method !== 'GET') { sendJson(response, 405, { error: { code: 'METHOD_NOT_ALLOWED' } }); return }
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
-        clients.add(response)
+        let blocked = false
+        let pending: string | undefined
+        const send = (frame: string) => {
+          if (blocked) { pending = frame; return }
+          if (!response.write(frame)) {
+            blocked = true
+            response.once('drain', () => {
+              blocked = false
+              const next = pending
+              pending = undefined
+              if (next && clients.has(response)) send(next)
+            })
+          }
+        }
+        clients.set(response, send)
         response.on('close', () => { clients.delete(response) })
-        response.write(`data: ${JSON.stringify(snapshot())}\n\n`)
+        send(`data: ${JSON.stringify(snapshot())}\n\n`)
       },
     })
-    return () => { unwatch(); unwatchConfig(); unwatchNamespace(); unregister(); for (const client of clients) client.end(); clients.clear() }
+    return () => { unwatch(); unwatchConfig(); unwatchNamespace(); unregister(); for (const client of clients.keys()) client.end(); clients.clear() }
   }, 'dsh-token-monitor: live billing snapshots')
   ctx.effect(() => registerProtectedRoute(ctx, {
     kind: 'exact', path: '/api/token-monitor/billing',
@@ -291,7 +305,7 @@ export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorS
     kind: 'exact', path: '/api/token-monitor/billing/templates',
     handler: (request, response) => {
       if (request.method !== 'GET') { sendJson(response, 405, { error: { code: 'METHOD_NOT_ALLOWED' } }); return }
-      sendJson(response, 200, defaultBillingRules(handle.priceTable()))
+      sendJson(response, 200, officialBillingTemplates())
     },
   }), 'dsh-token-monitor: billing templates')
 }

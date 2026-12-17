@@ -69,15 +69,16 @@ function OverviewContent({ t, compact, showPresets = true, billingInstalled = tr
     compact?: boolean
     unit?: DetailKey
     prefix?: string
+    usd?: number | null | undefined
   }[] = [
-    { label: 'overviewSpend', value: summary?.spendCny, prefix: '¥', compact: true },
+    { label: 'overviewSpend', value: summary?.spendCny, usd: summary?.spendUsd, prefix: '¥', compact: true },
     { label: 'overviewRequests', value: summary?.requestCount, compact: true },
     { label: 'overviewTokens', value: summary?.totalTokens, compact: true },
     { label: 'overviewDays', value: summary?.activeDays, unit: 'overviewDayUnit' },
     { label: 'overviewCache', value: summary?.cacheHitTokens, compact: true },
     { label: 'overviewHitRate', value: summary ? summary.cacheHitRate * 100 : undefined, unit: 'overviewPercent' },
-    { label: 'overviewPer100m', value: summary?.costPer100mTokensCny, unit: 'overviewPer100mUnit' },
-    { label: 'overviewDaily', value: summary?.activeDaySpendCny, unit: 'overviewDailyUnit' },
+    { label: 'overviewPer100m', value: summary?.costPer100mTokensCny, usd: summary?.costPer100mTokensUsd, unit: 'overviewPer100mUnit' },
+    { label: 'overviewDaily', value: summary?.activeDaySpendCny, usd: summary?.activeDaySpendUsd, unit: 'overviewDailyUnit' },
   ]
   return <section className={styles.overview} data-collapsed={collapsed} data-compact={compact} aria-label={t('overviewTitle')}>
     <div className={styles.header}>
@@ -117,9 +118,12 @@ function OverviewContent({ t, compact, showPresets = true, billingInstalled = tr
               card.style.removeProperty('--light-x')
               card.style.removeProperty('--light-y')
             }}
-            title={(metric.value == null ? '—' : String(metric.value))}>
+            title={metric.usd == null ? String(metric.value ?? '—') : [metric.value != null && '¥' + metric.value, '$' + metric.usd].filter(Boolean).join(' · ')}>
             <span>{t(metric.label)}</span>
-            <strong>{metric.value == null ? '—' : <>{metric.prefix}{overviewNumber(metric.value, metric.compact)}{metric.unit && <small>{t(metric.unit)}</small>}</>}</strong>
+            <strong>{metric.usd != null ? <>
+              {metric.value != null && <>¥{overviewNumber(metric.value, metric.compact)}<br /></>}
+              ${overviewNumber(metric.usd, metric.compact)}
+            </> : metric.value == null ? '—' : <>{metric.prefix}{overviewNumber(metric.value, metric.compact)}{metric.unit && <small>{t(metric.unit)}</small>}</>}</strong>
           </div>)}
         </div>
       </>}

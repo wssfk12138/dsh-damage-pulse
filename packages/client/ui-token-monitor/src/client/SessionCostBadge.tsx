@@ -44,9 +44,9 @@ const BADGE: React.CSSProperties = {
  * @returns 金额节点，或 null。
  */
 export function SessionCostBadge({ sessionId, useSessions, t }: SessionCostBadgeProps) {
-  const projectionCost = useSessions(state => readSessionCost(asSessionCostProjection(state.byId[sessionId]?.projectionValues)))
+  const projection = useSessions(state => asSessionCostProjection(state.byId[sessionId]?.projectionValues))
   const ledger = useSessionLedger()
-  const resolved = resolveSessionCost(projectionCost, ledgerSessionEntry(ledger, sessionId))
+  const resolved = resolveSessionCost(readSessionCost(projection), ledgerSessionEntry(ledger, sessionId), readSessionCost(projection, 'costUsd'))
   if (resolved === undefined) return null
   if (resolved.status === 'conflict') return (
     <span style={{ ...BADGE, flex: '0 1 auto', minWidth: 0, overflowWrap: 'anywhere', color: 'var(--dsh-color-text-secondary, #888)' }}
@@ -62,7 +62,7 @@ export function SessionCostBadge({ sessionId, useSessions, t }: SessionCostBadge
       title={resolved.fromLedger ? LEDGER_COST_TITLE : SESSION_COST_TITLE}
       {...(resolved.fromLedger ? { 'data-dsh-token-monitor-cost-source': 'ledger' } : {})}
     >
-      {formatSessionCost(resolved.cost)}
+      {formatSessionCost(resolved.cost, resolved.costUsd)}
     </span>
   )
 }

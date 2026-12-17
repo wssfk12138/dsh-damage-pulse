@@ -9,7 +9,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { replaceHistoryFile } from './history-file.ts'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
-import { beijingDateKey } from './todaySpend.ts'
+import { addUsageCost, beijingDateKey } from './todaySpend.ts'
 import { isValidUsageRecord, normalizeUsageRecord, type SessionSummary, type TodaySpendInfo, type UsageRecord } from './types.ts'
 
 /** 明细数据目录：~/.dsh/data/dsh-token-monitor/ */
@@ -22,7 +22,7 @@ export type UsageEligibility = (record: UsageRecord) => boolean
 export class UsageStorage {
   private readonly summaries = new Map<string, SessionSummary>()
   private readonly records: UsageRecord[] = []
-  private readonly dailySpend = new Map<string, { cost: number; calls: number }>()
+  private readonly dailySpend = new Map<string, { cost: number; costUsd?: number; calls: number }>()
   private readonly seenSourceEvents = new Set<string>()
   readonly dataDir: string
 
@@ -106,7 +106,7 @@ export class UsageStorage {
         cacheWriteTokens: record.cacheWriteTokens,
         outputTokens: record.outputTokens,
         totalTokens: record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens + record.outputTokens,
-        cost: record.cost,
+        ...addUsageCost(undefined, record),
         lastActivity: record.timestamp,
       }
     }
@@ -118,7 +118,7 @@ export class UsageStorage {
       cacheWriteTokens: prev.cacheWriteTokens + record.cacheWriteTokens,
       outputTokens: prev.outputTokens + record.outputTokens,
       totalTokens: prev.totalTokens + record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens + record.outputTokens,
-      cost: prev.cost + record.cost,
+      ...addUsageCost(prev, record),
       lastActivity: record.timestamp,
     }
   }
@@ -128,12 +128,7 @@ export class UsageStorage {
     if (record.billingStatus !== undefined && record.billingStatus !== 'priced') return
     const date = beijingDateKey(record.timestamp)
     const previous = this.dailySpend.get(date)
-    if (previous === undefined) {
-      this.dailySpend.set(date, { cost: record.cost, calls: 1 })
-      return
-    }
-    previous.cost += record.cost
-    previous.calls += 1
+    this.dailySpend.set(date, { ...addUsageCost(previous, record), calls: (previous?.calls ?? 0) + 1 })
   }
 
   /** 把一条单次记录累加到对应会话，并追加持久化明细。 */
@@ -188,6 +183,7 @@ export class UsageStorage {
       timeZone: 'Asia/Shanghai',
       currency: 'CNY',
       ...(services?.statementUnavailable ? { statementUnavailable: true } : {}),
+      ...(summary?.costUsd ? { costUsd: summary.costUsd } : {}),
       cost: (summary?.cost ?? 0) + (services?.cost ?? 0),
       calls: (summary?.calls ?? 0) + (services?.calls ?? 0),
       updatedAt: now,

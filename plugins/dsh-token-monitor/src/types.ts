@@ -110,6 +110,7 @@ export interface SessionSummary {
   /** input + cacheRead + cacheWrite + output 之和。 */
   totalTokens: number
   cost: number
+  costUsd?: number
   lastActivity: number
 }
 
@@ -145,6 +146,7 @@ export interface TodaySpendInfo {
   timeZone: 'Asia/Shanghai'
   currency: 'CNY'
   cost: number
+  costUsd?: number
   calls: number
   updatedAt: number
 }
@@ -184,6 +186,7 @@ export interface TokenCostProjection {
   totalTokens: number
   /** 累计金额（元）。 */
   cost: number
+  costUsd?: number
   /** 最后一次模型调用的时间戳。 */
   lastActivity: number
 }
@@ -208,5 +211,6 @@ export interface TokenCostState {
   cacheWriteTokens: number
   outputTokens: number
   cost: number
+  costUsd?: number
   lastActivity: number
 }

@@ -2,12 +2,12 @@
  * 会话行金额共享逻辑：正式席位组件（SessionCostBadge）与旧宿主兼容桥
  * （LegacySessionCostBridge）共用一个金额读取与格式化函数，保证两处落点
  * 文案与数值一致（与旧版 apply-sidebar-integration.ps1 的格式约定相同：
- * <0.01 保留四位，否则两位，均带 ¥ 前缀）。
+ * <0.01 保留四位，否则两位，按币种分别展示）。
  */
 
 /** tokenCost 投影的局部结构（不引入额外包依赖，只取 cost 字段）。 */
 export interface SessionCostProjectionLike {
-  tokenCost?: { cost?: number } | undefined
+  tokenCost?: { cost?: number; costUsd?: number } | undefined
 }
 
 export function asSessionCostProjection(value: unknown): SessionCostProjectionLike | undefined {
@@ -38,16 +38,17 @@ export const SESSION_COST_LEGACY_TITLE = 'Session cost'
  * @param projection - Session projection values, or undefined before projection is available.
  * @returns A positive finite cost, or undefined when the projection is not displayable.
  */
-export function readSessionCost(projection: SessionCostProjectionLike | undefined): number | undefined {
-  const cost = projection?.tokenCost?.cost
+export function readSessionCost(projection: SessionCostProjectionLike | undefined, field: 'cost' | 'costUsd' = 'cost'): number | undefined {
+  const cost = projection?.tokenCost?.[field]
   return typeof cost === 'number' && Number.isFinite(cost) && cost > 0 ? cost : undefined
 }
 
-/**
- * 金额格式：小金额保留四位（如 ¥0.0080），普通金额两位（如 ¥38.60）。
- * @param cost - Positive session cost in CNY.
- * @returns A CNY label with precision appropriate for small charges.
- */
-export function formatSessionCost(cost: number): string {
-  return `¥${cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2)}`
+/** Keep each component legible without summing currencies. */
+export function formatSessionCost(cost: number, costUsd = 0, precise = false): string {
+  const number = (value: number) => {
+    if (precise && value === 0) return '0'
+    if (value > 0 && value < 0.0001) return value.toExponential(2)
+    return value < 0.01 ? value.toFixed(precise ? 5 : 4) : value.toFixed(precise ? 4 : 2)
+  }
+  return [cost || !costUsd ? '¥' + number(cost) : '', costUsd ? '$' + number(costUsd) : ''].filter(Boolean).join(' · ')
 }

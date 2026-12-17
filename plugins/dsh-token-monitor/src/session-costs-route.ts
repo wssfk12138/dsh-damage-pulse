@@ -121,12 +121,13 @@ export function summarizeLedgerSessions(
           cacheWriteTokens: 0, outputTokens: 0, totalTokens: 0, cost: 0, lastActivity: 0 }
         byId.set(rootId, aggregate)
       }
+      if (summary.costUsd) aggregate.costUsd = (aggregate.costUsd ?? 0) + summary.costUsd
       for (const key of ['calls', 'inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens', 'cost'] as const) aggregate[key] += summary[key]
       aggregate.lastActivity = Math.max(aggregate.lastActivity, activity)
     }
   }
   return [...byId.values()]
-    .filter(row => row.status === 'conflict' || (Number.isFinite(row.cost) && row.cost > 0))
+    .filter(row => row.status === 'conflict' || (Number.isFinite(row.cost) && row.cost > 0) || (row.costUsd ?? 0) > 0)
     .sort((left, right) => right.lastActivity - left.lastActivity)
 }
 

@@ -119,7 +119,8 @@ export function ModuleManagerPanel({ snapshot, refresh, onClose, onConfigErased,
               <a className={css.community} href="https://github.com/wssfk12138/dsh-damage-pulse" target="_blank" rel="noreferrer noopener" aria-label={t('modulesGithub')} title={t('modulesGithub')}><ManagerCommunityIcon kind="github" /></a>
               <button type="button" className={css.check} disabled={busy || !snapshot || snapshot.restartRequired} onClick={() => { void run(async () => { const result = await api.check(); if (active.current) setUpdate(result) }) }}>{t('modulesCheck')}</button>
               <button type="button" className={css.install} aria-describedby={`${id}-module-update-status`} title={!update ? t('modulesUnchecked') : !update.hasUpdate ? t('modulesLatest', { version: update.latestVersion }) : !update.compatible ? t('modulesNoPackage') : undefined} disabled={busy || !snapshot || snapshot.restartRequired || !update?.hasUpdate || !update.compatible} onClick={installUpdate}>{t('modulesInstall')}</button>
-              <a className={`${css.community} ${css.qq}`} href="mqqapi://card/show_pslcard?uin=1012639381&card_type=group" aria-label={t('modulesQQ')} title={t('modulesQQ')}><span className={css.qqLabel}>{t('modulesQQLabel')}</span><ManagerCommunityIcon kind="qq" /></a>
+              {/* Desktop forwards only HTTP(S) links to the system browser. QQ group 1012639381. */}
+              <a className={`${css.community} ${css.qq}`} href="https://qm.qq.com/q/YAJxK5i7Qc" target="_blank" rel="noreferrer noopener" aria-label={t('modulesQQ')} title={t('modulesQQ')}><span className={css.qqLabel}>{t('modulesQQLabel')}</span><ManagerCommunityIcon kind="qq" /></a>
             </div>
           </div>
           <p className={css.note}>{t('modulesNote')}</p>

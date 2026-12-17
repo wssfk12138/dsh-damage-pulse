@@ -116,6 +116,8 @@ describe('sessionCost helpers', () => {
     expect(formatSessionCost(0.008)).toBe('¥0.0080')
     expect(formatSessionCost(0.01)).toBe('¥0.01')
     expect(formatSessionCost(38.6)).toBe('¥38.60')
+    expect(formatSessionCost(0, .008)).toBe('$0.0080')
+    expect(formatSessionCost(3, 1)).toBe('¥3.00 · $1.00')
   })
 })
 

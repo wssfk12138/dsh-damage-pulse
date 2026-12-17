@@ -29,6 +29,7 @@ function validResponse(endpoint: Endpoint, value: unknown, url: string): boolean
   const range = new URL(url, 'http://localhost').searchParams.get('range')
   return row.range === range && ['requestCount', 'totalTokens', 'cacheHitTokens', 'cacheHitRate', 'activeDays']
     .every(key => typeof row[key] === 'number' && Number.isFinite(row[key]) && row[key] >= 0)
+    && ['spendUsd', 'costPer100mTokensUsd', 'activeDaySpendUsd'].every(key => row[key] == null || typeof row[key] === 'number' && Number.isFinite(row[key]) && row[key] >= 0)
     && ['spendCny', 'costPer100mTokensCny', 'activeDaySpendCny'].every(key => row[key] === null || typeof row[key] === 'number' && Number.isFinite(row[key]) && row[key] >= 0)
 }
 

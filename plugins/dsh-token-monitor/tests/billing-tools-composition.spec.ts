@@ -197,10 +197,11 @@ async function snapshot(url: string): Promise<BillingSnapshot> {
 }
 async function nextEvent(): Promise<BillingSnapshot> {
   let text = ''
+  const decoder = new TextDecoder()
   while (!text.includes('\n\n')) {
     const result = await stream!.read()
     if (result.done) throw new Error('SSE ended before snapshot')
-    text += new TextDecoder().decode(result.value)
+    text += decoder.decode(result.value, { stream: true })
   }
   return JSON.parse(text.trim().replace(/^data: /, ''))
 }
@@ -216,7 +217,7 @@ it('loads production plugin, changes prices through real agent tools, pushes rul
   ], { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }], defaultEffort: ReasoningEffortId('high') })
   const { ctx, url } = await boot(adapter)
   const templates = await (await fetch(url + '/api/token-monitor/billing/templates')).json()
-  expect(templates.providers.map((provider: { provider: string }) => provider.provider)).toEqual(['deepseek-official', 'openai', 'zhipu', 'kimi'])
+  expect(templates.providers.map((provider: { provider: string }) => provider.provider)).toEqual(['deepseek-official', 'xiaomi', 'zhipu', 'kimi', 'minimax', 'qwen', 'openai', 'google', 'xai', 'anthropic'])
   expect((await fetch(url + '/api/token-monitor/billing/templates', { method: 'PUT' })).status).toBe(405)
   const initial = await snapshot(url)
   const configured = await call(ctx, updateName, { provider: 'billing-test', model: 'test-model', expectedRevision: initial.revision,

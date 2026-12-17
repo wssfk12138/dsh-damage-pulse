@@ -135,6 +135,9 @@
 .panel .divider { background: linear-gradient(90deg,transparent 2px,var(--tm-glass-rule) 2px 4px,transparent 4px); }
 .panel .divider:hover, .panel .divider:focus-visible { background: var(--tm-glass-hover); }
 .panel .templates { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.panel .templates input[type=search] { grid-column: 1 / -1; min-width: 0; width: 100%; }
+.panel .templates optgroup { color: var(--dsw-alias-detail-muted); font-size: 12px; }
+.panel .templates option { color: var(--dsw-alias-detail-brand); font-size: 13px; overflow-wrap: anywhere; white-space: normal; }
 .panel .templates select { text-overflow: ellipsis; }
 .panel .templates select::picker(select) { max-width: min(440px, calc(100vw - 16px)); }
 .panel .templates button, .panel .modes button { padding-inline: 10px; }

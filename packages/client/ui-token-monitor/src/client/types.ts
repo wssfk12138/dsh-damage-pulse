@@ -25,6 +25,8 @@ export interface TokenUsageRecord {
   costCacheWrite: number
   costOutput: number
   cost: number
+  billingRule?: import('@deepseek-ai/dsh-token-monitor-contract').BillingModelRule
+  billingStatus?: 'priced' | 'unpriced' | 'disabled'
   peak: boolean
 }
 
@@ -37,6 +39,7 @@ export interface TokenCostProjection {
   outputTokens: number
   totalTokens: number
   cost: number
+  costUsd?: number
   lastActivity: number
 }
 
@@ -71,6 +74,7 @@ export interface TodaySpendInfo {
   date: string
   timeZone: 'Asia/Shanghai'
   currency: 'CNY'
+  costUsd?: number
   cost: number
   calls: number
   updatedAt: number
@@ -86,6 +90,9 @@ export interface UsageSummary {
   from: string | null
   to: string
   spendCny: number | null
+  spendUsd?: number
+  costPer100mTokensUsd?: number | null
+  activeDaySpendUsd?: number
   requestCount: number
   totalTokens: number
   cacheHitTokens: number

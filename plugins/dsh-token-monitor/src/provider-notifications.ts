@@ -26,7 +26,7 @@ export function createProviderNotificationObserver(
   const initialDate = beijingDateKey(initialTime)
   const initialTotals = new Map<string, number>()
   for (const record of history) {
-    if (record.timestamp > initialTime || beijingDateKey(record.timestamp) !== initialDate || (record.billingStatus !== undefined && record.billingStatus !== 'priced')) continue
+    if (record.billingRule?.currency === 'USD' || record.timestamp > initialTime || beijingDateKey(record.timestamp) !== initialDate || (record.billingStatus !== undefined && record.billingStatus !== 'priced')) continue
     initialTotals.set(record.provider, (initialTotals.get(record.provider) ?? 0) + record.cost)
   }
   const budgetFor = (provider: string, timestamp: number) => {
@@ -55,6 +55,7 @@ export function createProviderNotificationObserver(
     const anomaly = detector.observe(record)
     if (anomaly) publish(record.provider, createCacheHitAnomalyNotification(anomaly, record), formatCacheHitAnomalyMessage(anomaly))
     if ((record.billingStatus !== undefined && record.billingStatus !== 'priced') || beijingDateKey(record.timestamp) !== beijingDateKey(timestamp)) return
+    if (record.billingRule?.currency === 'USD') return
     const state = budgetFor(record.provider, timestamp)
     const date = beijingDateKey(timestamp)
     state.total = { ...state.total, date, cost: (state.total.date === date ? state.total.cost : 0) + record.cost, updatedAt: timestamp }

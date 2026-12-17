@@ -113,14 +113,14 @@ describe('custom billing', () => {
 
   it('seeds the supported provider templates without pricing empty providers', () => {
     const rules = defaultBillingRules()
-    expect(rules.providers.map(provider => provider.provider)).toEqual(['deepseek-official', 'openai', 'zhipu', 'kimi'])
+    expect(rules.providers.map(provider => provider.provider)).toEqual(['deepseek-official', 'xiaomi', 'zhipu', 'kimi', 'minimax', 'qwen', 'openai', 'google', 'xai', 'anthropic'])
     // 账号路由与 API key 路由同族，因此不再单独播下一条重复的供应商记录（界面上不会出现两行 DeepSeek）；
     // 账号调用的计价由 billUsage 的官方族回退负责，见下一个用例。
     expect(rules.providers.find(provider => provider.provider === 'deepseek-account')).toBeUndefined()
-    expect(rules.providers.find(provider => provider.provider === 'openai')?.models.find(model => model.model === 'gpt-5.4')?.fixed).toEqual({ input: null, cacheHit: null, output: null })
-    expect(rules.providers.find(provider => provider.provider === 'openai')?.models.find(model => model.model === 'gpt-5.4')?.peak).toEqual({ input: 2.5, cacheHit: 0.25, output: 15 })
+    expect(rules.providers.find(provider => provider.provider === 'openai')?.models.find(model => model.model === 'gpt-5.4')).toMatchObject({ currency: 'USD', mode: 'fixed' })
+    expect(rules.providers.find(provider => provider.provider === 'openai')?.models.find(model => model.model === 'gpt-5.4')?.fixed).toEqual({ input: 2.5, cacheHit: 0.25, output: 15 })
     expect(rules.providers.find(provider => provider.provider === 'hunyuan')).toBeUndefined()
-    expect(rules.providers.find(provider => provider.provider === 'qwen')).toBeUndefined()
+    expect(rules.providers.find(provider => provider.provider === 'qwen')?.models[0]?.currency).toBe('CNY')
   })
 
   it('prices the DeepSeek account route from the official rules', () => {

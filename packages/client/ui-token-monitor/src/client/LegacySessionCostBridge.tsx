@@ -90,7 +90,8 @@ function buildCostIndex(byId: Record<SessionId, SessionSummaryLike>, ledger?: Re
   const titleCounts = new Map<string, number>()
   const ambiguousTitles = new Set<string>()
   for (const summary of Object.values(byId)) {
-    const cost = resolveSessionCost(readSessionCost(asSessionCostProjection(summary.projectionValues)), ledgerSessionEntry(ledger, summary.id))
+    const projection = asSessionCostProjection(summary.projectionValues)
+    const cost = resolveSessionCost(readSessionCost(projection), ledgerSessionEntry(ledger, summary.id), readSessionCost(projection, 'costUsd'))
     if (cost !== undefined) bySessionId.set(summary.id, cost)
     titleCounts.set(summary.displayTitle, (titleCounts.get(summary.displayTitle) ?? 0) + 1)
   }
@@ -146,7 +147,7 @@ function timeAnchorAfter(row: Element, span: Element): HTMLElement | undefined {
 /** Update all display state idempotently so the observer cannot loop on our own writes. */
 function writeCost(node: Element, cost: ResolvedSessionCost, t?: DetailTranslate): void {
   const conflict = cost.status === 'conflict'
-  const text = conflict ? (t?.('sessionIdentityConflict') ?? zh.sessionIdentityConflict) : formatSessionCost(cost.cost)
+  const text = conflict ? (t?.('sessionIdentityConflict') ?? zh.sessionIdentityConflict) : formatSessionCost(cost.cost, cost.costUsd)
   const title = conflict ? (t?.('sessionIdentityConflictHint') ?? zh.sessionIdentityConflictHint)
     : cost.fromLedger ? LEDGER_COST_TITLE : SESSION_COST_TITLE
   if (node.textContent !== text) node.textContent = text

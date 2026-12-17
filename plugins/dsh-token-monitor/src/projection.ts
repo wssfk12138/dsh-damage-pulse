@@ -10,6 +10,7 @@
 import { z, type ZodType } from 'zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { PricingTable } from './pricing.ts'
+import { addUsageCost } from './todaySpend.ts'
 import { isValidUsageRecord, type TokenCostProjection, type TokenCostState } from './types.ts'
 
 /** Persisted fold state (the DSH 0.1.1 wire contract validates this shape). */
@@ -20,6 +21,7 @@ const stateSchema = z.object({
   cacheWriteTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cost: z.number().nonnegative(),
+  costUsd: z.number().nonnegative().optional(),
   lastActivity: z.number().nonnegative(),
 }).strict()
 
@@ -32,6 +34,7 @@ const viewSchema = z.object({
   outputTokens: z.number().int().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
   cost: z.number().nonnegative(),
+  costUsd: z.number().nonnegative().optional(),
   lastActivity: z.number().nonnegative(),
 }).strict()
 
@@ -65,6 +68,7 @@ export function createTokenCostProjectionDefinition(
     outputTokens: state.outputTokens,
     totalTokens: state.inputTokens + state.cacheReadTokens + state.cacheWriteTokens + state.outputTokens,
     cost: state.cost,
+    ...(state.costUsd ? { costUsd: state.costUsd } : {}),
     lastActivity: state.lastActivity,
   })
   return {
@@ -94,7 +98,7 @@ export function createTokenCostProjectionDefinition(
         cacheReadTokens: state.cacheReadTokens + cacheReadTokens,
         cacheWriteTokens: state.cacheWriteTokens + cacheWriteTokens,
         outputTokens: state.outputTokens + outputTokens,
-        cost: state.cost + record.cost,
+        ...addUsageCost(state, record),
         lastActivity: Math.max(state.lastActivity, record.timestamp),
       }
     },

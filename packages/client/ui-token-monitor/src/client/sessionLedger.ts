@@ -15,6 +15,7 @@ export interface LedgerSessionSummary {
   sessionId?: string
   status?: 'priced'
   cost: number
+  costUsd?: number
   calls: number
   inputTokens: number
   cacheReadTokens: number
@@ -50,7 +51,7 @@ export interface LedgerSessionConflict {
   conflicts: SessionIdentityConflict[]
 }
 export type LedgerSessionRow = LedgerSessionSummary | LedgerSessionConflict
-export type ResolvedSessionCost = { cost: number; fromLedger: boolean; status?: 'priced' } | LedgerSessionConflict
+export type ResolvedSessionCost = { cost: number; costUsd?: number; fromLedger: boolean; status?: 'priced' } | LedgerSessionConflict
 
 /** Parse only at the HTTP boundary. Reject the whole malformed snapshot, not just a warning row. */
 function record(value: unknown): value is Record<string, unknown> {
@@ -76,6 +77,7 @@ function ledgerRow(value: unknown): value is LedgerSessionRow {
       && ['calls', 'inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'].every(key => value[key] === undefined)
   }
   return (value.status === undefined || value.status === 'priced')
+    && (value.costUsd === undefined || nonnegative(value.costUsd))
     && ['cost', 'calls', 'inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'].every(key => nonnegative(value[key]))
 }
 function parseLedgerSnapshot(value: unknown): LedgerSessionRow[] {
@@ -116,7 +118,7 @@ export function indexLedgerSessions(sessions: readonly LedgerSessionRow[]): Map<
         lastActivity: Math.max(...rows.map(row => row.lastActivity)),
         conflicts: [...conflicts.values()].sort((a, b) => a.normalizedId.localeCompare(b.normalizedId)) }
     }
-    if (entry.status !== 'conflict' && (!Number.isFinite(entry.cost) || entry.cost <= 0)) continue
+    if (entry.status !== 'conflict' && (!Number.isFinite(entry.cost) || (entry.cost <= 0 && !(entry.costUsd && entry.costUsd > 0)))) continue
     map.set(id, entry)
     for (const row of rows) map.set(row.id || row.sessionId || id, entry)
   }
@@ -131,7 +133,7 @@ export function ledgerSessionEntry(
   if (map === undefined || sessionId === undefined) return undefined
   const entry = map.get(String(sessionId)) ?? map.get(normalizeSessionId(sessionId))
   if (entry?.status === 'conflict') return entry
-  return entry !== undefined && Number.isFinite(entry.cost) && entry.cost > 0 ? entry : undefined
+  return entry !== undefined && Number.isFinite(entry.cost) && (entry.cost > 0 || (entry.costUsd ?? 0) > 0) ? entry : undefined
 }
 
 /** Numeric compatibility helper; display consumers must resolve the entry to preserve conflict state. */
@@ -147,12 +149,16 @@ export function ledgerSessionCost(
 export function resolveSessionCost(
   projectionCost: number | undefined,
   ledger: number | LedgerSessionRow | undefined,
+  projectionUsd = 0,
 ): ResolvedSessionCost | undefined {
   if (typeof ledger === 'object' && ledger.status === 'conflict') return ledger
   const ledgerCost = typeof ledger === 'object' ? ledger.cost : ledger
-  if (projectionCost === undefined) return ledgerCost === undefined ? undefined : { cost: ledgerCost, fromLedger: true }
-  if (ledgerCost === undefined) return { cost: projectionCost, fromLedger: false }
-  return ledgerCost > projectionCost ? { cost: ledgerCost, fromLedger: true } : { cost: projectionCost, fromLedger: false }
+  const ledgerUsd = typeof ledger === 'object' ? ledger.costUsd ?? 0 : 0
+  if (projectionCost === undefined && ledgerCost === undefined && !projectionUsd) return undefined
+  const cost = Math.max(projectionCost ?? 0, ledgerCost ?? 0)
+  const costUsd = Math.max(projectionUsd, ledgerUsd)
+  return { cost, ...(costUsd ? { costUsd } : {}),
+    fromLedger: (ledgerCost !== undefined && (projectionCost === undefined && !projectionUsd || ledgerCost > (projectionCost ?? 0))) || ledgerUsd > projectionUsd }
 }
 
 let loaded: { at: number; map: Map<string, LedgerSessionRow> } | undefined

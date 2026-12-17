@@ -134,6 +134,11 @@ it('previews a changed template without saving and applies it only to the draft'
   const templates = structuredClone(initial.rules)
   templates.providers[0]!.models[0]!.source!.version = '2'
   templates.providers[0]!.models[0]!.fixed.input = 20
+  templates.providers[0]!.models[0]!.currency = 'USD'
+  templates.providers[0]!.models[0]!.source!.originalCurrency = 'USD'
+  rule.peakTiers = [{ maxInputTokens: null, input: 18, cacheHit: 1, output: 9 }]
+  rule.offPeakTiers = []
+  rule.multiplier = 1.5
   mount(initial, undefined, templates)
   fireEvent.click(await screen.findByRole('button', { name: 'deepseek-official / deepseek-v4-flash' }))
   expect(screen.getByText(zh.billingTemplateChanged)).toBeTruthy()
@@ -143,13 +148,17 @@ it('previews a changed template without saving and applies it only to the draft'
   expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '人民币 / 百万 Token · 未缓存输入' }).value).toBe('1')
   fireEvent.click(screen.getByRole('button', { name: zh.billingTemplatePreview }))
   fireEvent.click(screen.getByRole('button', { name: zh.billingTemplateApply }))
-  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '人民币 / 百万 Token · 未缓存输入' }).value).toBe('20')
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '美元 / 百万 Token · 未缓存输入' }).value).toBe('20')
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: '倍率' }).value).toBe('1.5')
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
   fireEvent.change(screen.getByRole('textbox', { name: '倍率' }), { target: { value: '2' } })
   expect(screen.getByText(new RegExp(zh.billingModified))).toBeTruthy()
   await screen.findByText(zh.billingSaved)
   const request = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')![1]!
-  expect(JSON.parse(request.body as string).rules.providers[0].models[0]).toMatchObject({ multiplier: 2, fixed: { input: 20 }, source: { version: '2', modified: true } })
+  const saved = JSON.parse(request.body as string).rules.providers[0].models[0]
+  expect(saved).not.toHaveProperty('peakTiers')
+  expect(saved).not.toHaveProperty('offPeakTiers')
+  expect(saved).toMatchObject({ currency: 'USD', multiplier: 2, fixed: { input: 20 }, source: { version: '2', modified: true } })
 })
 
 let eventStream: { onmessage?: (event: { data: string }) => void; close: ReturnType<typeof vi.fn> }
