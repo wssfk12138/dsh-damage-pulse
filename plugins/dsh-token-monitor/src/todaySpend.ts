@@ -1,4 +1,4 @@
-import type { TodaySpendInfo, UsageRecord } from './types.ts'
+import type { TodaySpendInfo, TokenCostState, UsageRecord } from './types.ts'
 
 /** 北京时间在 IANA 时区数据库中的规范标识。 */
 export const BEIJING_TIME_ZONE = 'Asia/Shanghai' as const
@@ -10,8 +10,23 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 })
 
+// Mainland China has observed UTC+08 year-round since 1992. Consecutive
+// ledger entries usually share a day. Retain just one formatted key and let
+// Intl handle historical daylight-saving transitions and extended years.
+let lastDay: number | undefined, lastKey = ''
+const standardTime = Date.UTC(1992, 0, 1)
+const extendedYears = Date.UTC(10_000, 0, 1) - 28_800_000
+
 /** 返回指定时间戳对应的北京时间自然日键。 */
 export function beijingDateKey(timestamp: number): string {
+  if (timestamp >= standardTime && timestamp < extendedYears) {
+    const day = Math.floor((timestamp + 28_800_000) / 86_400_000)
+    if (day !== lastDay) {
+      lastKey = new Date(day * 86_400_000).toISOString().slice(0, 10)
+      lastDay = day
+    }
+    return lastKey
+  }
   const parts = DATE_FORMATTER.formatToParts(new Date(timestamp))
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return values.year + '-' + values.month + '-' + values.day
@@ -23,6 +38,19 @@ export function addUsageCost(total: { cost: number; costUsd?: number } | undefin
   const cost = (total?.cost ?? 0) + (usd ? 0 : record.cost)
   const costUsd = (total?.costUsd ?? 0) + (usd ? record.cost : 0)
   return { cost, ...(costUsd > 0 ? { costUsd } : {}) }
+}
+
+/** Shared by the durable ledger and session event replay. */
+export function foldUsage(prev: TokenCostState | undefined, record: UsageRecord): TokenCostState {
+  return {
+    calls: (prev?.calls ?? 0) + 1,
+    inputTokens: (prev?.inputTokens ?? 0) + record.inputTokens,
+    cacheReadTokens: (prev?.cacheReadTokens ?? 0) + record.cacheReadTokens,
+    cacheWriteTokens: (prev?.cacheWriteTokens ?? 0) + record.cacheWriteTokens,
+    outputTokens: (prev?.outputTokens ?? 0) + record.outputTokens,
+    ...addUsageCost(prev, record),
+    lastActivity: record.timestamp,
+  }
 }
 
 /** 聚合已经通过计费资格门禁的用量明细。 */

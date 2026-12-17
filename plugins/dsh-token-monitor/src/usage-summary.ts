@@ -1,5 +1,7 @@
 import type { DetailRow } from '@deepseek-ai/dsh-token-monitor-contract'
 import { serviceRequests } from './service-usage.ts'
+import { isOfficialProvider, sameProviderFamily } from './pricing.ts'
+import { beijingDateKey } from './todaySpend.ts'
 import type { UsageRecord } from './types.ts'
 
 export type UsageSummaryRange = 'all' | '30d' | '7d' | 'yesterday' | 'today' | 'custom'
@@ -26,25 +28,6 @@ export interface UsageSummary {
   activeDays: number
   costPer100mTokensCny: number | null
   activeDaySpendCny: number | null
-}
-
-const BEIJING_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Shanghai',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
-function beijingDate(timestamp: number): string | undefined {
-  if (!Number.isFinite(timestamp)) return undefined
-  const parts = BEIJING_DATE_FORMATTER.formatToParts(timestamp)
-  const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]))
-  if (typeof values.year !== 'string' || typeof values.month !== 'string' || typeof values.day !== 'string') return undefined
-  return `${values.year}-${values.month}-${values.day}`
-}
-
-function beijingToday(timestamp: number): string {
-  return beijingDate(timestamp) ?? '1970-01-01'
 }
 
 function addDays(date: string, days: number): string {
@@ -81,66 +64,72 @@ function validWindow(window: UsageSummaryWindow | undefined): UsageSummaryWindow
 }
 
 /** Aggregate all usage identities; historical prices only contribute to monetary metrics. */
-import { isOfficialProvider } from './pricing.ts'
-
 export function summarizeUsage(records: readonly UsageRecord[], range: UsageSummaryRange, now = Date.now(), provider?: string, window?: UsageSummaryWindow, services: readonly DetailRow[] = [], statementUnavailable = false): UsageSummary | undefined {
   if (!['all', '30d', '7d', 'yesterday', 'today', 'custom'].includes(range)) return undefined
   // 自定义范围按调用方给出的毫秒边界聚合，与使用记录列表使用同一窗口；边界非法时不可聚合。
   const custom = range === 'custom' ? validWindow(window) : undefined
   if (range === 'custom' && custom === undefined) return undefined
-  const to = custom !== undefined ? beijingDate(custom.to) ?? beijingToday(now) : range === 'yesterday' ? addDays(beijingToday(now), -1) : beijingToday(now)
-  const from = custom !== undefined ? beijingDate(custom.from) ?? null : rangeStart(range, to)
-  const selected = records.filter(record => {
-    if (!isValidRecord(record)) return false
-    // 官方计费路由的两种 provider id 属同一族：按族过滤，历史 deepseek-official 记录
-    // 在账号路由配置下同样计入概览。
-    if (provider && record.provider !== provider
-      && !(isOfficialProvider(provider) && isOfficialProvider(record.provider))) return false
-    if (custom !== undefined) return record.timestamp >= custom.from && record.timestamp <= custom.to
-    if (record.timestamp > now) return false
-    const date = beijingDate(record.timestamp)
-    if (date === undefined) return false
-    return (from === null || date >= from) && date <= to
-  })
-  const priced = selected.filter(record => record.billingStatus === undefined || record.billingStatus === 'priced')
-  const yuan = priced.filter(row => row.billingRule?.currency !== 'USD')
-  const dollars = priced.filter(row => row.billingRule?.currency === 'USD')
-  const amount = (rows: UsageRecord[]) => rows.reduce((sum, row) => sum + row.cost, 0)
-  const tokens = (rows: UsageRecord[]) => rows.reduce((sum, row) => sum + row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens + row.outputTokens, 0)
-  const spendCny = amount(yuan), pricedTokens = tokens(yuan)
-  const spendUsd = amount(dollars), usdTokens = tokens(dollars)
-  const inputTokens = selected.reduce((sum, record) => sum + record.inputTokens, 0)
-  const outputTokens = selected.reduce((sum, record) => sum + record.outputTokens, 0)
-  const cacheHitTokens = selected.reduce((sum, record) => sum + record.cacheReadTokens, 0)
-  const cacheWriteTokens = selected.reduce((sum, record) => sum + record.cacheWriteTokens, 0)
-  const serviceRows = provider && !isOfficialProvider(provider) ? [] : services.filter(row => {
-    if (row.status !== 'success') return false
-    if (custom) return row.timestamp >= custom.from && row.timestamp <= custom.to
-    const date = beijingDate(row.timestamp)
-    return row.timestamp <= now && date !== undefined && (from === null || date >= from) && date <= to
-  })
-  const dates = [...selected, ...serviceRows].map(row => beijingDate(row.timestamp)).filter((d): d is string => !!d)
-  const activeDays = new Set(dates).size
-  const combined = spendCny + serviceRows.reduce((sum,row) => sum + (row.cost ?? 0), 0)
-  const totalTokens = inputTokens + cacheHitTokens + cacheWriteTokens + outputTokens
-  const roundedSpend = dates.length > 0 && !yuan.length && !serviceRows.some(row => row.cost !== undefined) ? null : Math.round(combined * 1000000) / 1000000
-  // Preserve legacy day counts on CNY-only ledgers. Mixed ledgers use each currency's own active days.
-  const cnyDays = dollars.length ? new Set([...yuan, ...serviceRows].map(row => beijingDate(row.timestamp))).size : activeDays
-  const usdDays = new Set(dollars.map(row => beijingDate(row.timestamp))).size
+  const today = Number.isFinite(now) ? beijingDateKey(now) : '1970-01-01'
+  const to = custom ? beijingDateKey(custom.to) : range === 'yesterday' ? addDays(today, -1) : today
+  const from = custom ? beijingDateKey(custom.from) : rangeStart(range, to)
+  const days = new Set<string>(), yuan = new Set<string>(), dollars = new Set<string>()
+  function selectedDay(timestamp: number) {
+    if (custom ? timestamp < custom.from || timestamp > custom.to : timestamp > now) return
+    const day = beijingDateKey(timestamp)
+    if (custom || ((!from || day >= from) && day <= to)) return day
+  }
+
+  let requestCount = 0, totalTokens = 0, inputTokens = 0, cacheHitTokens = 0
+  let spendCny = 0, spendUsd = 0, cnyTokens = 0, usdTokens = 0, servicesCny = 0
+  for (const row of records) {
+    if (!isValidRecord(row) || !sameProviderFamily(provider, row.provider)) continue
+    const day = selectedDay(row.timestamp)
+    if (!day) continue
+    days.add(day)
+    requestCount++
+    const tokens = row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens + row.outputTokens
+    totalTokens += tokens
+    inputTokens += row.inputTokens
+    cacheHitTokens += row.cacheReadTokens
+    if (row.billingStatus !== undefined && row.billingStatus !== 'priced') continue
+    if (row.billingRule?.currency === 'USD') {
+      dollars.add(day)
+      spendUsd += row.cost
+      usdTokens += tokens
+    } else {
+      yuan.add(day)
+      spendCny += row.cost
+      cnyTokens += tokens
+    }
+  }
+  const includeServices = !provider || isOfficialProvider(provider)
+  let hasYuan = yuan.size > 0
+  if (includeServices) for (const row of services) {
+    if (row.status !== 'success' || !Number.isFinite(row.timestamp)) continue
+    const day = selectedDay(row.timestamp)
+    if (!day) continue
+    days.add(day)
+    yuan.add(day)
+    requestCount += serviceRequests(row)
+    if (row.cost !== undefined) { servicesCny += row.cost; hasYuan = true }
+  }
+
+  const rounded = days.size && !hasYuan ? null : Math.round((spendCny + servicesCny) * 1e6) / 1e6
+  const cnyDays = dollars.size ? yuan.size : days.size
   return {
-    ...(statementUnavailable && (!provider || isOfficialProvider(provider)) ? { statementUnavailable: true } : {}),
+    ...(statementUnavailable && includeServices ? { statementUnavailable: true } : {}),
     range,
-    from: dates.length ? from ?? dates.reduce((a,b) => a < b ? a : b) : null,
+    from: days.size ? from ?? [...days].reduce((a,b) => a < b ? a : b) : null,
     to,
-    spendCny: roundedSpend,
-    ...(usdDays ? { spendUsd, costPer100mTokensUsd: usdTokens ? spendUsd / usdTokens * 100000000 : null,
-      activeDaySpendUsd: spendUsd / usdDays } : {}),
-    requestCount: selected.length + serviceRows.reduce((sum, row) => sum + serviceRequests(row), 0),
+    spendCny: rounded,
+    ...(dollars.size ? { spendUsd, costPer100mTokensUsd: usdTokens ? spendUsd / usdTokens * 1e8 : null,
+      activeDaySpendUsd: spendUsd / dollars.size } : {}),
+    requestCount,
     totalTokens,
     cacheHitTokens,
     cacheHitRate: inputTokens + cacheHitTokens > 0 ? cacheHitTokens / (inputTokens + cacheHitTokens) : 0,
-    activeDays,
-    costPer100mTokensCny: pricedTokens > 0 && roundedSpend !== null ? spendCny / pricedTokens * 100000000 : null,
-    activeDaySpendCny: cnyDays > 0 && roundedSpend !== null ? roundedSpend / cnyDays : null,
+    activeDays: days.size,
+    costPer100mTokensCny: cnyTokens > 0 && rounded !== null ? spendCny / cnyTokens * 1e8 : null,
+    activeDaySpendCny: cnyDays > 0 && rounded !== null ? rounded / cnyDays : null,
   }
 }

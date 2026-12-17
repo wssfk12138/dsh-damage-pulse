@@ -1,5 +1,6 @@
 import { CHINA_STATUTORY_HOLIDAYS } from '@deepseek-ai/dsh-token-monitor-contract/src/holiday-calendar.ts'
-export { CHINA_STATUTORY_HOLIDAYS }
+import { beijingDateKey as beijingDate } from './todaySpend.ts'
+export { CHINA_STATUTORY_HOLIDAYS, beijingDate }
 
 /**
  * DeepSeek 峰谷定价价格表与计费引擎。
@@ -26,29 +27,23 @@ export interface PricingTable {
   version: string
 }
 
+/** Each alias gets independent price objects, including when a caller edits a copy. */
+function rates(input: number, cacheHit: number, output: number, peakFactor = 2) {
+  return { offPeak: { input, cacheHit, output },
+    peak: { input: input * peakFactor, cacheHit: cacheHit * peakFactor, output: output * peakFactor } }
+}
+
 /** 2026-09-10 生效规则：V4.1 Flash 与两个旧名称共用新价；V4 Pro 计费方式不变（官网已取消 9-14 起按 Flash 价计费）。 */
 export const PRICE_TABLE: PricingTable = {
   version: '2026-09-27',
   // 工作日高峰：北京时间 9:00-12:00、14:00-18:00；周末全天按低谷价。
   peakHours: [[9, 12], [14, 18]],
   models: {
-    'deepseek-flash': {
-      offPeak: { input: 1.0, cacheHit: 0.02, output: 4.0 },
-      peak: { input: 2.0, cacheHit: 0.04, output: 8.0 },
-    },
+    'deepseek-flash': rates(1, 0.02, 4),
     // 图片由 API 按尺寸折算到 prompt_tokens，不能在插件层重复估算。
-    'deepseek-v4-flash-vision-exp': {
-      offPeak: { input: 1.0, cacheHit: 0.02, output: 4.0 },
-      peak: { input: 2.0, cacheHit: 0.04, output: 8.0 },
-    },
-    'deepseek-v4-flash': {
-      offPeak: { input: 1.0, cacheHit: 0.02, output: 4.0 },
-      peak: { input: 2.0, cacheHit: 0.04, output: 8.0 },
-    },
-    'deepseek-v4-pro': {
-      offPeak: { input: 4.5, cacheHit: 0.15, output: 13.5 },
-      peak: { input: 9.0, cacheHit: 0.30, output: 27.0 },
-    },
+    'deepseek-v4-flash-vision-exp': rates(1, 0.02, 4),
+    'deepseek-v4-flash': rates(1, 0.02, 4),
+    'deepseek-v4-pro': rates(4.5, 0.15, 13.5),
   },
 }
 
@@ -60,18 +55,9 @@ export const LEGACY_PRICE_TABLE: PricingTable = {
   version: 'legacy-before-2026-08-17',
   peakHours: [],
   models: {
-    'deepseek-v4-flash-vision-exp': {
-      offPeak: { input: 1.0, cacheHit: 0.02, output: 2.0 },
-      peak: { input: 1.0, cacheHit: 0.02, output: 2.0 },
-    },
-    'deepseek-v4-flash': {
-      offPeak: { input: 1.0, cacheHit: 0.02, output: 2.0 },
-      peak: { input: 1.0, cacheHit: 0.02, output: 2.0 },
-    },
-    'deepseek-v4-pro': {
-      offPeak: { input: 3.0, cacheHit: 0.025, output: 6.0 },
-      peak: { input: 3.0, cacheHit: 0.025, output: 6.0 },
-    },
+    'deepseek-v4-flash-vision-exp': rates(1, 0.02, 2, 1),
+    'deepseek-v4-flash': rates(1, 0.02, 2, 1),
+    'deepseek-v4-pro': rates(3, 0.025, 6, 1),
   },
 }
 
@@ -80,9 +66,9 @@ export const PRE_FLASH_PRICE_TABLE: PricingTable = {
   version: '2026-08-23',
   peakHours: [[9, 12], [14, 18]],
   models: {
-    'deepseek-v4-flash-vision-exp': { offPeak: { input: 1.5, cacheHit: 0.05, output: 4.5 }, peak: { input: 3, cacheHit: 0.1, output: 9 } },
-    'deepseek-v4-flash': { offPeak: { input: 1.5, cacheHit: 0.05, output: 4.5 }, peak: { input: 3, cacheHit: 0.1, output: 9 } },
-    'deepseek-v4-pro': { offPeak: { input: 4.5, cacheHit: 0.15, output: 13.5 }, peak: { input: 9, cacheHit: 0.3, output: 27 } },
+    'deepseek-v4-flash-vision-exp': rates(1.5, 0.05, 4.5),
+    'deepseek-v4-flash': rates(1.5, 0.05, 4.5),
+    'deepseek-v4-pro': rates(4.5, 0.15, 13.5),
   },
 }
 
@@ -150,40 +136,16 @@ export interface PricingEligibility {
   price: { peak: ModelPrice; offPeak: ModelPrice }
 }
 
-/** 取时间戳对应的北京时间小时（0-23）；解析失败返回 -1。 */
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hour12: false })
+const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', weekday: 'short' })
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
 export function beijingHour(ts: number): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Shanghai',
-    hour: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date(ts))
-  const hour = parts.find((p) => p.type === 'hour')?.value
-  return hour === undefined ? -1 : Number(hour)
+  return Number(clock.format(ts))
 }
 
-/** 取时间戳对应的北京时间星期（0=周日，6=周六）；解析失败返回 -1。 */
 export function beijingWeekday(ts: number): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Shanghai',
-    weekday: 'short',
-  }).formatToParts(new Date(ts))
-  const weekday = parts.find((p) => p.type === 'weekday')?.value
-  return weekday === undefined ? -1 : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday)
-}
-
-
-
-/** 取时间戳对应的北京时间日期（YYYY-MM-DD）；解析失败返回空串。 */
-export function beijingDate(ts: number): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(ts))
-  const pick = (type: string) => parts.find((p) => p.type === type)?.value
-  const year = pick('year'); const month = pick('month'); const day = pick('day')
-  return year === undefined || month === undefined || day === undefined ? '' : `${year}-${month}-${day}`
+  return weekdays.indexOf(weekday.format(ts))
 }
 
 /**
@@ -221,12 +183,17 @@ export function resolveModelPrice(
   model: string,
   table: PricingTable,
 ): { peak: ModelPrice; offPeak: ModelPrice } | undefined {
-  const direct = table.models[model]
-  if (direct !== undefined) return direct
-  for (const [name, price] of Object.entries(table.models).sort(([a], [b]) => b.length - a.length)) {
-    if (model.startsWith(`${name}-`)) return price
+  const name = matchModel(model, table)
+  return name === undefined ? undefined : table.models[name]
+}
+
+function matchModel(model: string, table: PricingTable): string | undefined {
+  if (Object.hasOwn(table.models, model)) return model
+  let best: string | undefined
+  for (const name of Object.keys(table.models)) {
+    if ((!best || name.length > best.length) && model.startsWith(name + '-')) best = name
   }
-  return undefined
+  return best
 }
 
 /**
@@ -241,12 +208,11 @@ export function resolvePricingEligibility(
 ): PricingEligibility | undefined {
   if (!isOfficialProvider(provider) || typeof model !== 'string') return undefined
   const active = selectPriceTable(ts, table)
-  const entries = Object.entries(active.models).sort(([a], [b]) => b.length - a.length)
-  const matched = entries.find(([name]) => model === name || model.startsWith(`${name}-`))
+  const matched = matchModel(model, active)
   if (matched === undefined) return undefined
   // 账号路由与 API key 路由统一按官方身份落账：概览、计费规则与投影都按同一族取数，
   // 否则账号路由下悬浮卡片的用量概览会查不到历史记录而显示「未记录」。
-  return { provider: OFFICIAL_PROVIDER_ID, model, matchedModel: matched[0], price: matched[1] }
+  return { provider: OFFICIAL_PROVIDER_ID, model, matchedModel: matched, price: active.models[matched]! }
 }
 
 /**

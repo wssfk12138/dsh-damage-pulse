@@ -22,6 +22,7 @@ import {
   type TokenMonitorSettingsPatchRequest,
   type TokenMonitorSettingsSnapshot,
 } from '@deepseek-ai/dsh-token-monitor-contract'
+import { freezeFacts } from './types.ts'
 import { defaultBillingRules, officialBillingTemplates } from './billing-templates.ts'
 import { registerProtectedRoute } from './http-trust.ts'
 import { PluginStoreConflictError, type TokenMonitorStore } from './plugin-store.ts'
@@ -237,6 +238,7 @@ export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorS
     const clients = new Map<ServerResponse, (frame: string) => void>()
     const snapshot = () => readBillingSnapshot(store, handle)
     const publish = () => {
+      if (!clients.size) return
       const data = `data: ${JSON.stringify(snapshot())}\n\n`
       for (const send of clients.values()) send(data)
     }
@@ -310,6 +312,10 @@ export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorS
   }), 'dsh-token-monitor: billing templates')
 }
 
+// Store writes replace the validated state. Hold at most one read-only copy
+// per store, and rotate unsaved defaults at vendor cutovers (UTC midnight).
+const billingViews = new WeakMap<TokenMonitorStore, { source: object; day: number; snapshot: BillingSnapshot }>()
+
 /** 读取当前的 Host 级计费规则，不改写历史记录。
  * @param store 插件自有状态，持有计费 revision。
  * @param handle 活用户配置视图。
@@ -317,10 +323,14 @@ export function registerBillingSettingsRoutes(ctx: Context, store: TokenMonitorS
  */
 export function readBillingSnapshot(store: TokenMonitorStore, handle: TokenMonitorSettingsHandle): BillingSnapshot {
   const state = store.get()
-  return {
-    revision: state.revision,
-    rules: state.billing === undefined ? defaultBillingRules(handle.priceTable()) : validateBillingRules(state.billing),
-  }
+  const source = state.billing ?? handle.priceTable()
+  const day = state.billing ? 0 : Math.floor(Date.now() / 86_400_000)
+  const cached = billingViews.get(store)
+  if (cached?.source === source && cached.day === day && cached.snapshot.revision === state.revision) return cached.snapshot
+  const rules = state.billing ? validateBillingRules(state.billing) : defaultBillingRules(handle.priceTable())
+  const snapshot = freezeFacts({ revision: state.revision, rules })
+  billingViews.set(store, { source, day, snapshot })
+  return snapshot
 }
 
 /** 组合根创建句柄的便捷出口，避免调用方重复拼装。 */

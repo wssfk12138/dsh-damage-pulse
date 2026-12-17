@@ -33,9 +33,12 @@ export function createMetadataLoader(ctx: Context, store: DetailStore, ids: () =
     const persistence = ctx.get('sessionPersistence', false)
     if (!persistence) return
     const listed = await persistence.list(), wanted = new Set(ids())
-    for (let changed = true; changed;) {
-      changed = false
-      for (const { header } of listed) if (wanted.has(header.id) && header.origin === 'subagent' && header.parentSession && !wanted.has(header.parentSession)) { wanted.add(header.parentSession); changed = true }
+    const parents = new Map<string, string>()
+    for (const { header } of listed) if (header.origin === 'subagent' && header.parentSession) parents.set(header.id, header.parentSession)
+    // Set iteration visits newly added parents and terminates even on a cycle.
+    for (const id of wanted) {
+      const parent = parents.get(id)
+      if (parent) wanted.add(parent)
     }
     for (const { header, revision } of listed) {
       if (!active) return
@@ -114,16 +117,24 @@ export class DetailStore {
   latestSuccessful(scope?: { sessionId?: string; provider?: string; model?: string }): DetailRow | undefined {
     // 概览只展示可读字段：优先最近一条含用量/延迟数据的成功记录。若最近的成功请求没有 usage，
     // 整组指标会被显示成“未记录”而掩盖更早的真实用量；全部缺数据时再退回最近的成功记录。
-    return [...this.attempts.values()].filter(row => row.status === 'success' && !row.serviceUsage && (scope === undefined
-      || (scope.sessionId === undefined || row.sessionId === scope.sessionId)
-      && sameProviderFamily(scope.provider, row.provider)
-      && (scope.model === undefined || row.model === scope.model)))
-      .sort((a, b) => Number(displaysUsage(b)) - Number(displaysUsage(a)) || b.timestamp - a.timestamp || b.id.localeCompare(a.id))[0]
+    let latest: DetailRow | undefined, hasUsage = false
+    for (const row of this.attempts.values()) {
+      if (row.status !== 'success' || row.serviceUsage ||
+        (scope?.sessionId !== undefined && row.sessionId !== scope.sessionId) ||
+        (scope?.model !== undefined && row.model !== scope.model) || !sameProviderFamily(scope?.provider, row.provider)) continue
+      const available = displaysUsage(row)
+      if (latest && (available !== hasUsage ? !available :
+        row.timestamp < latest.timestamp || (row.timestamp === latest.timestamp && row.id.localeCompare(latest.id) <= 0))) continue
+      latest = row
+      hasUsage = available
+    }
+    return latest
   }
 }
 /** 概览快照是否至少含一项可展示数据：tokens 或延迟任一存在即可。 */
 function displaysUsage(row: DetailRow): boolean {
-  return [row.inputTokens, row.outputTokens, row.cacheReadTokens, row.firstMs, row.totalMs].some(value => value !== undefined)
+  return row.inputTokens !== undefined || row.outputTokens !== undefined || row.cacheReadTokens !== undefined
+    || row.firstMs !== undefined || row.totalMs !== undefined
 }
 function validAttempt(v: DetailRow): boolean {
   return v != null && typeof v.id === 'string' && typeof v.sessionId === 'string' && typeof v.provider === 'string' && typeof v.model === 'string'

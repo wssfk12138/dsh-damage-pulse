@@ -15,7 +15,11 @@ function readWindow(params: URLSearchParams): UsageSummaryWindow | undefined {
 export function apply(ctx: Context, services: ModuleServices): void {
   const { storage, details } = services
   const queries = new DetailQueries(storage, details, services.priceTable(), () => services.serviceUsage?.().rows ?? [])
-  const metadata = createMetadataLoader(ctx, details, () => [...storage.history().map(row => row.sessionId), ...[...details.attempts.values()].map(row => row.sessionId)])
+  const metadata = createMetadataLoader(ctx, details, () => {
+    const ids = new Set(storage.list().map(row => row.sessionId))
+    for (const row of details.attempts.values()) ids.add(row.sessionId)
+    return [...ids]
+  })
   ctx.inject(['webServer', 'connection'], web => {
     registerDetailsRoute(web, queries, metadata)
     const handler = registerOverviewRoute(web, details, metadata)

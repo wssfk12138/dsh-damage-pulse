@@ -10,7 +10,7 @@
 import { z, type ZodType } from 'zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { PricingTable } from './pricing.ts'
-import { addUsageCost } from './todaySpend.ts'
+import { foldUsage } from './todaySpend.ts'
 import { isValidUsageRecord, type TokenCostProjection, type TokenCostState } from './types.ts'
 
 /** Persisted fold state (the DSH 0.1.1 wire contract validates this shape). */
@@ -89,18 +89,7 @@ export function createTokenCostProjectionDefinition(
       if (event.type !== 'token-usage/record' && event.type !== 'plugin:token-usage/record') return state
       const record = event.data.record
       if (!isValidUsageRecord(record)) return state
-      const { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens } = record
-
-      return {
-        ...state,
-        calls: state.calls + 1,
-        inputTokens: state.inputTokens + inputTokens,
-        cacheReadTokens: state.cacheReadTokens + cacheReadTokens,
-        cacheWriteTokens: state.cacheWriteTokens + cacheWriteTokens,
-        outputTokens: state.outputTokens + outputTokens,
-        ...addUsageCost(state, record),
-        lastActivity: Math.max(state.lastActivity, record.timestamp),
-      }
+      return { ...foldUsage(state, record), lastActivity: Math.max(state.lastActivity, record.timestamp) }
     },
     wire: {
       viewSchema,

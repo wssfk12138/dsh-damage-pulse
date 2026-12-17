@@ -9,8 +9,8 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { replaceHistoryFile } from './history-file.ts'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
-import { addUsageCost, beijingDateKey } from './todaySpend.ts'
-import { isValidUsageRecord, normalizeUsageRecord, type SessionSummary, type TodaySpendInfo, type UsageRecord } from './types.ts'
+import { addUsageCost, beijingDateKey, foldUsage } from './todaySpend.ts'
+import { freezeFacts, isValidUsageRecord, normalizeUsageRecord, type SessionSummary, type TodaySpendInfo, type UsageRecord } from './types.ts'
 
 /** 明细数据目录：~/.dsh/data/dsh-token-monitor/ */
 const DATA_DIR = dshHomePath('data', 'dsh-token-monitor')
@@ -20,6 +20,9 @@ export type UsageEligibility = (record: UsageRecord) => boolean
 
 /** 按会话累计用量与金额，并追加持久化单次明细。 */
 export class UsageStorage {
+  // Intern only validated, byte-equivalent facts, including source and tier.
+  // A rule ID alone cannot identify the rate applied to an individual request.
+  private readonly facts = new Map<string, object>()
   private readonly summaries = new Map<string, SessionSummary>()
   private readonly records: UsageRecord[] = []
   private readonly dailySpend = new Map<string, { cost: number; costUsd?: number; calls: number }>()
@@ -48,6 +51,7 @@ export class UsageStorage {
   private replaceHistory(records: UsageRecord[]): void {
     replaceHistoryFile(join(this.dataDir, 'usage.jsonl'), records.map(record => JSON.stringify(record) + '\n').join(''))
     this.records.length = 0
+    this.facts.clear()
     this.summaries.clear(); this.dailySpend.clear(); this.seenSourceEvents.clear()
     this.loadHistory()
   }
@@ -72,12 +76,7 @@ export class UsageStorage {
         if (trimmed === '') continue
         try {
           const record = normalizeUsageRecord(JSON.parse(trimmed))
-          if (record !== undefined && isValidUsageRecord(record)) {
-            if (this.isDuplicateSourceEvent(record)) continue
-            this.records.push(record)
-            this.summaries.set(record.sessionId, this.fold(record))
-            this.addToDailySpend(record)
-          }
+          if (record !== undefined && isValidUsageRecord(record)) this.index(record)
           else excluded++
         } catch {
           // 跳过损坏的行
@@ -94,33 +93,29 @@ export class UsageStorage {
     }
   }
 
-  /** 将明细折叠到会话摘要；冷启动与新增路径共用，避免摘要状态分叉。 */
-  private fold(record: UsageRecord): SessionSummary {
-    const prev = this.summaries.get(record.sessionId)
-    if (prev === undefined) {
-      return {
-        sessionId: record.sessionId,
-        calls: 1,
-        inputTokens: record.inputTokens,
-        cacheReadTokens: record.cacheReadTokens,
-        cacheWriteTokens: record.cacheWriteTokens,
-        outputTokens: record.outputTokens,
-        totalTokens: record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens + record.outputTokens,
-        ...addUsageCost(undefined, record),
-        lastActivity: record.timestamp,
-      }
-    }
-    return {
-      ...prev,
-      calls: prev.calls + 1,
-      inputTokens: prev.inputTokens + record.inputTokens,
-      cacheReadTokens: prev.cacheReadTokens + record.cacheReadTokens,
-      cacheWriteTokens: prev.cacheWriteTokens + record.cacheWriteTokens,
-      outputTokens: prev.outputTokens + record.outputTokens,
-      totalTokens: prev.totalTokens + record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens + record.outputTokens,
-      ...addUsageCost(prev, record),
-      lastActivity: record.timestamp,
-    }
+  private intern<T extends object>(value: T): T {
+    const key = JSON.stringify(value)
+    const prior = this.facts.get(key)
+    if (prior) return prior as T
+    if (this.facts.size >= 512) this.facts.delete(this.facts.keys().next().value!)
+    const shared = freezeFacts(structuredClone(value))
+    this.facts.set(key, shared)
+    return shared
+  }
+
+  /** Cold replay and live appends use the same deduplication, totals and day index. */
+  private index(record: UsageRecord): SessionSummary | undefined {
+    if (this.isDuplicateSourceEvent(record)) return undefined
+    if (record.billingRule) record.billingRule = this.intern(record.billingRule)
+    if (record.billingApplied) record.billingApplied = this.intern(record.billingApplied)
+    const { sessionId } = record
+    const totals = foldUsage(this.summaries.get(sessionId), record)
+    const totalTokens = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens + totals.outputTokens
+    const next = { sessionId, ...totals, totalTokens }
+    this.summaries.set(sessionId, next)
+    this.records.push(record)
+    this.addToDailySpend(record)
+    return next
   }
 
   /** 将合格明细累加到北京时间日期索引，避免今日消费查询重复扫描全部历史。 */
@@ -134,13 +129,8 @@ export class UsageStorage {
   /** 把一条单次记录累加到对应会话，并追加持久化明细。 */
   add(record: UsageRecord): SessionSummary | undefined {
     if (!isValidUsageRecord(record)) return undefined
-    if (this.isDuplicateSourceEvent(record)) return undefined
-    const next = this.fold(record)
-    this.summaries.set(record.sessionId, next)
-
-    // 明细：内存缓存 + JSONL 追加（fail-soft，落盘失败不影响运行时）。
-    this.records.push(record)
-    this.addToDailySpend(record)
+    const next = this.index({ ...record })
+    if (!next) return undefined
     try {
       appendFileSync(join(this.dataDir, 'usage.jsonl'), `${JSON.stringify(record)}\n`, 'utf8')
     } catch (error) {

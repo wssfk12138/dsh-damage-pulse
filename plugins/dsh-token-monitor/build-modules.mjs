@@ -30,6 +30,8 @@ const artifact = async (owner, root, path, from) => {
 for (const id of ['manager', 'core', ...ids]) {
   await build({ cwd: repo, config: false, entry: { [id]: resolve(plugin, 'src', id === 'manager' ? 'runtime-host.ts' : id === 'core' ? 'runtime-core.ts' : 'features/' + id + '.ts') },
     outDir: resolve(output, 'host'), clean: false, format: 'esm', platform: 'node', target: 'node22', dts: false, sourcemap: false,
+    // Minify each independently removable entry without introducing shared chunks.
+    minify: true,
     // yaml is a plugin-local runtime dependency. The plugin directory is not a
     // workspace package, so leaving it external would make the installed host
     // bundle depend on a node_modules link that the release does not carry.

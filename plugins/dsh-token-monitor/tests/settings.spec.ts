@@ -132,11 +132,14 @@ describe('Token Monitor settings Host API', () => {
   it('persists billing rules in plugin-owned state and advances its revision', async () => {
     const booted = await boot()
     const before = readBillingSnapshot(booted.store, booted.handle)
+    expect(readBillingSnapshot(booted.store, booted.handle)).toBe(before)
+    expect(Object.isFrozen(before.rules.providers[0]!.models[0]!.periods)).toBe(true)
     const rules = structuredClone(before.rules)
     rules.providers[0]!.models[0]!.multiplier = 1.25
     await booted.store.update({ billing: rules }, before.revision)
     const after = readBillingSnapshot(booted.store, booted.handle)
     expect(after.revision).toBe(before.revision + 1)
+    expect(before.rules.providers[0]!.models[0]!.multiplier).toBe(1)
     expect(after.rules.providers[0]!.models[0]!.multiplier).toBe(1.25)
     // 计费规则不属于用户偏好，profile patch 里不得出现该键。
     const saved = parse(await readFile(booted.patchPath, 'utf8')) as Array<{ id: string; config?: Record<string, unknown> }>

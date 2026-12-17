@@ -52,17 +52,16 @@ export interface UsageRecord {
 export function normalizeUsageRecord(value: unknown): UsageRecord | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const candidate = value as Record<string, unknown>
-  const normalized: Record<string, unknown> = { ...candidate }
-  if (!Object.prototype.hasOwnProperty.call(candidate, 'costCacheRead')) {
-    normalized.costCacheRead = candidate.costCache
-  }
-  if (!Object.prototype.hasOwnProperty.call(candidate, 'costCacheWrite')) {
-    normalized.costCacheWrite = 0
-  }
-  if (!Object.prototype.hasOwnProperty.call(candidate, 'costCacheRead') || !Object.prototype.hasOwnProperty.call(candidate, 'costCacheWrite')) {
-    normalized.cacheBreakdownRecorded = false
-  }
-  return normalized as unknown as UsageRecord
+  const read = Object.hasOwn(candidate, 'costCacheRead'), write = Object.hasOwn(candidate, 'costCacheWrite')
+  if (read && write) return value as UsageRecord
+  return { ...candidate, costCacheRead: read ? candidate.costCacheRead : candidate.costCache,
+    costCacheWrite: write ? candidate.costCacheWrite : 0, cacheBreakdownRecorded: false } as UsageRecord
+}
+
+/** Only call on an owned copy of validated, acyclic JSON data. */
+export function freezeFacts<T extends object>(value: T): T {
+  for (const child of Object.values(value)) if (child && typeof child === 'object') freezeFacts(child)
+  return Object.freeze(value)
 }
 
 export function isValidUsageRecord(record: UsageRecord): boolean {

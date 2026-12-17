@@ -7,6 +7,7 @@ import { billUsage, defaultBillingRules } from '../src/billing.ts'
 import { officialBillingTemplates } from '../src/billing-templates.ts'
 import { PRICE_TABLE } from '../src/pricing.ts'
 import { createTokenCostProjectionDefinition } from '../src/projection.ts'
+import { DetailQueries, DetailStore } from '../src/details.ts'
 import { UsageStorage } from '../src/storage.ts'
 import { summarizeTodaySpend } from '../src/todaySpend.ts'
 import { summarizeUsage } from '../src/usage-summary.ts'
@@ -85,6 +86,36 @@ describe('official model rates', () => {
     expect(flash.fixed.input).toBe(1.5)
     expect(flash.source?.effectiveAt).toBe('2027-01-01')
     expect(record('google', flash.model).billingApplied?.rate.input).toBe(.75)
+  })
+
+  it('shares identical immutable rates without merging distinct charges or leaking changes across pages', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'billing-replay-'))
+    try {
+      const ledger = new UsageStorage(() => true, dir), details = new DetailStore(dir)
+      const first = record('xai', 'grok-4.7', 199_999)
+      const next = record('xai', 'grok-4.7', 200_000)
+      ledger.add({ ...first, sourceEventSeq: 1 })
+      ledger.add({ ...first, sourceEventSeq: 2 })
+      ledger.add({ ...next, sourceEventSeq: 3 })
+      const [a, b, c] = ledger.history()
+      expect(a!.billingRule).toBe(b!.billingRule)
+      expect(a!.billingApplied).toBe(b!.billingApplied)
+      expect(a!.billingApplied).not.toBe(c!.billingApplied)
+      expect(Object.isFrozen(a!.billingRule!.tiers![0])).toBe(true)
+      expect(Object.isFrozen(first.billingRule)).toBe(false)
+      const queries = new DetailQueries(ledger, details, PRICE_TABLE)
+      const before = queries.query(new URLSearchParams('range=all'), now)
+      details.add({ id: 'mixed:3', sessionId: 'mixed', provider: 'xai', model: 'grok-4.7',
+        sourceEventSeq: 3, status: 'success', firstMs: 14, timestamp: now })
+      before.rows[0]!.feeExplanation!.rule!.tiers![0]!.input = 999
+      const after = queries.query(new URLSearchParams('range=all'), now + 1)
+      expect(after.rows[0]!.firstMs).toBe(14)
+      const replay = queries.query(new URLSearchParams({ range: 'all', snapshot: before.snapshot }), now + 2)
+      expect(replay.rows[0]!.firstMs).toBeUndefined()
+      expect(replay.rows[0]!.feeExplanation!.rule!.tiers![0]!.input).toBe(2)
+      ledger.clearBilling()
+      expect(ledger.history().every(r => !r.billingRule && r.cost === 0)).toBe(true)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('keeps CNY budgets and both currency totals independent through restart and projection replay', () => {

@@ -3,9 +3,19 @@
 import { emptyBillingRule, type BillingRules, type BillingModelRule, type BillingPrice } from '@deepseek-ai/dsh-token-monitor-contract'
 import { addReferenceCards } from './billing-reference-cards.ts'
 
-type Rate = [input: number, hit: number | null, output: number | null, write?: number]
+export type Rate = [input: number, hit: number | null, output: number | null, write?: number | undefined]
 function rate([input, cacheHit, output, cacheWrite]: Rate): BillingPrice {
   return { input, cacheHit, output, ...(cacheWrite === undefined ? {} : { cacheWrite }) }
+}
+
+export function fixed([model, base, ...steps]: [string, Rate, ...[number, Rate][]]): BillingModelRule {
+  const rule = emptyBillingRule(model)
+  rule.fixed = rate(base)
+  if (steps.length) {
+    const tiers = [base, ...steps.map(([, next]) => next)]
+    rule.tiers = tiers.map((values, i) => ({ maxInputTokens: steps[i]?.[0] ?? null, ...rate(values) }))
+  }
+  return rule
 }
 
 export function catalogWriter(rules: BillingRules, now: number) {
@@ -16,20 +26,14 @@ export function catalogWriter(rules: BillingRules, now: number) {
       if (until && now >= Date.parse(until)) return
       for (const model of ids.split(' ')) {
         const original = typeof rates === 'string' ? group.models.find(m => m.model === rates)! : base
-        const rule: BillingModelRule = typeof rates === 'string' ? structuredClone(original) : emptyBillingRule(model)
+        const rule = Array.isArray(rates) ? fixed([model, rates, ...steps])
+          : rates === null ? emptyBillingRule(model) : structuredClone(original)
         rule.model = model
         rule.currency = base.currency!
         const source = original.source!
         rule.source = { ...source, templateId: provider + '/' + model,
           conversionBasis: [note, typeof rates === 'string' ? source.conversionBasis : '', until && (until + ' 停服')].filter(Boolean).join(' · '),
           ...(rates === null ? { originalUnit: '见计价说明', referenceOnly: true } : {}) }
-        if (Array.isArray(rates)) {
-          rule.fixed = rate(rates)
-          if (steps.length) {
-            const tiers = [rates, ...steps.map(([, next]) => next)]
-            rule.tiers = tiers.map((values, i) => ({ maxInputTokens: steps[i]?.[0] ?? null, ...rate(values) }))
-          }
-        }
         group.models.push(rule)
       }
     }

@@ -1,23 +1,12 @@
 /** Official real-time text API snapshots. No exchange rate or batch discounts. */
-import { emptyBillingRule, type BillingModelRule, type BillingPrice, type BillingRules } from '@deepseek-ai/dsh-token-monitor-contract'
-import { extendCatalog } from './billing-catalog.ts'
+import { emptyBillingRule, type BillingModelRule, type BillingRules } from '@deepseek-ai/dsh-token-monitor-contract'
+import { extendCatalog, fixed, type Rate } from './billing-catalog.ts'
 import { PRICE_TABLE, type PricingTable } from './pricing.ts'
 
 const verified = '2026-12-17'
 type Currency = NonNullable<BillingModelRule['currency']>
 type Provider = BillingRules['providers'][number]
-type Rate = [input: number, cacheHit: number | null, output: number, cacheWrite?: number | undefined]
 type Entry = [model: string, base: Rate, ...steps: Array<[through: number, next: Rate]>]
-
-function price([input, cacheHit, output, cacheWrite]: Rate): BillingPrice {
-  return { input, cacheHit, output, ...(cacheWrite === undefined ? {} : { cacheWrite }) }
-}
-
-function fixed([model, base, ...steps]: Entry): BillingModelRule {
-  const rates = [base, ...steps.map(([, next]) => next)]
-  return { ...emptyBillingRule(model), fixed: price(base),
-    tiers: steps.length ? rates.map((rate, i) => ({ maxInputTokens: steps[i]?.[0] ?? null, ...price(rate) })) : [] }
-}
 
 function group(provider: string, name: string, currency: Currency, url: string, basis: string, models: BillingModelRule[]): Provider {
   for (const rule of models) {
@@ -28,13 +17,18 @@ function group(provider: string, name: string, currency: Currency, url: string, 
   return { provider, enabled: true, models }
 }
 
-function deepseek(table: PricingTable): Provider {
+/** Local overrides need validation even if the billing module is absent. */
+export function deepseekBillingModels(table: PricingTable): BillingModelRule[] {
   const periods = table.peakHours.map(([start, end]) => ({ days: [1, 2, 3, 4, 5], start: start * 60, end: end * 60 }))
-  const models = Object.entries(table.models).map(([model, rates]) => ({
-    ...emptyBillingRule(model), mode: 'peak' as const, peak: { ...rates.peak }, offPeak: { ...rates.offPeak }, periods: structuredClone(periods),
+  return Object.entries(table.models).map(([model, rates]) => ({
+    ...emptyBillingRule(model), currency: 'CNY', mode: 'peak', peak: { ...rates.peak }, offPeak: { ...rates.offPeak }, periods: structuredClone(periods),
   }))
+}
+
+function deepseekBillingProvider(table: PricingTable): Provider {
+  const models = deepseekBillingModels(table)
   if (table !== PRICE_TABLE && JSON.stringify(table) !== JSON.stringify(PRICE_TABLE)) {
-    return { provider: 'deepseek-official', enabled: true, models: models.map(rule => ({ ...rule, currency: 'CNY' })) }
+    return { provider: 'deepseek-official', enabled: true, models }
   }
   return group('deepseek-official', 'DeepSeek', 'CNY', 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/', '北京时间工作日峰谷价，法定节假日按低谷价', models)
 }
@@ -42,7 +36,7 @@ function deepseek(table: PricingTable): Provider {
 function openai(): Provider {
   // Standard text API, 30-minute cache writes where separately priced. The long
   // context multiplier applies to the entire request, including cache tokens.
-  const long = (model: string, [input, hit, output, write]: Rate): Entry =>
+  const long = (model: string, [input, hit, output, write]: [number, number | null, number, number?]): Entry =>
     [model, [input, hit, output, write], [272_000, [input * 2, hit === null ? null : hit * 2, Number((output * 1.5).toFixed(6)), write === undefined ? undefined : write * 2]]]
   const rows: Entry[] = [
     long('gpt-6.3-astra', [8, .4, 40, 10]), long('gpt-6.2-astra', [8, .4, 40, 10]),
@@ -88,13 +82,13 @@ function google(now: number): Provider {
 }
 
 function grok(): Provider {
-  const rows: Array<[string, Rate]> = [
+  const rows: Array<[string, [number, number, number]]> = [
     ['grok-4.7', [2, .5, 6]], ['grok-4.6', [2, .5, 6]], ['grok-4.5', [2, .3, 6]],
     ['grok-4.3', [1.25, .2, 2.5]], ['grok-4.20-0309-reasoning', [1.25, .2, 2.5]],
     ['grok-4.20-0309-non-reasoning', [1.25, .2, 2.5]], ['grok-4.20-multi-agent-0309', [1.25, .2, 2.5]],
   ]
   return group('xai', 'xAI Grok', 'USD', 'https://docs.grok.com/developers/pricing', 'Global · Text · ≥200K ×2',
-    rows.map(([model, rate]) => fixed([model, rate, [199_999, [rate[0] * 2, rate[1]! * 2, rate[2] * 2]]])))
+    rows.map(([model, rate]) => fixed([model, rate, [199_999, [rate[0] * 2, rate[1] * 2, rate[2] * 2]]])))
 }
 
 /** Defaults are used only without a saved configuration. The template picker
@@ -111,7 +105,7 @@ export function defaultBillingRules(table: PricingTable = PRICE_TABLE, now = Dat
     if (rule.fixed.cacheHit === null && rule.source) rule.source.conversionBasis += ' · 命中价未公开，命中时标为未计价'
   }
   const rules: BillingRules = { version: 1, providers: [
-    deepseek(table),
+    deepseekBillingProvider(table),
     catalog('xiaomi', '小米 MiMo', 'CNY', 'https://mimo.mi.com/docs/price/pay-as-you-go', '中国内地 · 实时文本 · 缓存写入限时免费', [
       ['mimo-v2.6-pro', [3, .025, 6, 0]], ['mimo-v2.6-flash', [1, .02, 2, 0]], ['mimo-v2.6-pro-ultraspeed', [30, .25, 60, 0]],
     ]),

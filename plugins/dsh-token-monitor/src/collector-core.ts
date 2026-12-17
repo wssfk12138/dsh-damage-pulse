@@ -41,7 +41,7 @@ export function attachUsageCollector(ctx: Context, storage: UsageStorage, option
     const request = requests.get(session)
     const frozen = request?.turn === raw.turn && request.step === raw.step ? request.billing : options.readBilling?.()
     const record = options.priceRecord?.(raw, frozen) ?? raw
-    if (!isValidUsageRecord(record) || storage.add(record) === undefined) return
+    if (storage.add(record) === undefined) return
     const kind = record.inputTokens > 0 || record.cacheWriteTokens > 0 ? 'miss' : 'normal'
     options.onPersistedRecord?.(record, kind)
     queueMicrotask(() => {

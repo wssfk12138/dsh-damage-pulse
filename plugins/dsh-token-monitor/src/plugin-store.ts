@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { writeFileAtomic, withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { TOKEN_MONITOR_SETTINGS_SCHEMA_VERSION } from '@deepseek-ai/dsh-token-monitor-contract'
 import { PRICE_TABLE, type PricingTable } from './pricing.ts'
-import { defaultBillingRules } from './billing.ts'
+import { deepseekBillingModels } from './billing-templates.ts'
 import { validateBillingRules, type BillingRules } from '@deepseek-ai/dsh-token-monitor-contract'
 import {
   MAX_BALANCE_ENDPOINTS,
@@ -61,21 +61,10 @@ function normalize(raw: unknown): TokenMonitorStoreState {
   if (Number.isSafeInteger(raw.revision) && (raw.revision as number) >= 0) state.revision = raw.revision as number
   if (raw.priceTable !== undefined) state.priceTable = parsePricingTable(raw.priceTable)
   if (raw.legacyMigrationVersion === 1) state.legacyMigrationVersion = 1
-  if (raw.billing !== undefined) {
-    state.billing = validateBillingRules(raw.billing)
-  }
-  if (raw.balanceScripts !== undefined) {
-    validateBalanceScripts(raw.balanceScripts); state.balanceScripts = raw.balanceScripts
-  }
-  if (raw.balanceProviders !== undefined) {
-    validateBalanceProviders(raw.balanceProviders); state.balanceProviders = raw.balanceProviders
-  }
-  if (raw.balanceEndpoints !== undefined) {
-    validateBalanceEndpoints(raw.balanceEndpoints); state.balanceEndpoints = raw.balanceEndpoints
-  }
   if (Number.isSafeInteger(raw.balanceEndpointPolicyVersion) && (raw.balanceEndpointPolicyVersion as number) >= 0) {
     state.balanceEndpointPolicyVersion = raw.balanceEndpointPolicyVersion as number
   }
+  validateState(state, raw)
   return state
 }
 
@@ -86,7 +75,7 @@ function merge(current: TokenMonitorStoreState, patch: Partial<TokenMonitorStore
     if (Object.hasOwn(patch, key) && patch[key] === undefined) delete next[key]
   }
   if (patch.legacyMigrationVersion !== undefined) next.legacyMigrationVersion = patch.legacyMigrationVersion
-  if (patch.priceTable !== undefined) next.priceTable = patch.priceTable
+  if (patch.priceTable !== undefined) next.priceTable = parsePricingTable(patch.priceTable)
   if (patch.billing !== undefined) next.billing = patch.billing
   if (patch.balanceScripts !== undefined) {
     next.balanceScripts = mergeProviderMap(current.balanceScripts, patch.balanceScripts)
@@ -114,12 +103,27 @@ function mergeProviderMap<T>(current: Record<string, T> | undefined, patch: Reco
   return next
 }
 
-/** 写入前的边界校验；与旧 settings 的 `validate` 保持一致。 */
-function validate(state: TokenMonitorStoreState): void {
-  validateBillingRules(state.billing ?? defaultBillingRules(state.priceTable))
-  if (state.balanceScripts !== undefined) validateBalanceScripts(state.balanceScripts)
-  if (state.balanceProviders !== undefined) validateBalanceProviders(state.balanceProviders)
-  if (state.balanceEndpoints !== undefined) validateBalanceEndpoints(state.balanceEndpoints)
+/** All persisted input fields are checked once during normalize. Validate
+ * only editable price overrides here, without rebuilding the vendor catalog. */
+function validateState(state: TokenMonitorStoreState, fields: {
+  billing?: unknown; balanceScripts?: unknown; balanceProviders?: unknown; balanceEndpoints?: unknown
+} = state): void {
+  if (fields.billing === undefined) validateBillingRules({ version: 1, providers: [
+    { provider: 'deepseek-official', enabled: true, models: deepseekBillingModels(state.priceTable) },
+  ] })
+  else state.billing = validateBillingRules(fields.billing)
+  if (fields.balanceScripts !== undefined) {
+    validateBalanceScripts(fields.balanceScripts)
+    state.balanceScripts = fields.balanceScripts
+  }
+  if (fields.balanceProviders !== undefined) {
+    validateBalanceProviders(fields.balanceProviders)
+    state.balanceProviders = fields.balanceProviders
+  }
+  if (fields.balanceEndpoints !== undefined) {
+    validateBalanceEndpoints(fields.balanceEndpoints)
+    state.balanceEndpoints = fields.balanceEndpoints
+  }
   for (const endpoints of Object.values(state.balanceEndpoints ?? {})) {
     if (endpoints.length > MAX_BALANCE_ENDPOINTS) throw new TypeError('Too many approved balance endpoints')
   }
@@ -161,9 +165,7 @@ export class TokenMonitorStore {
     let text: string
     try { text = await readFile(this.path, 'utf8') }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fresh(); throw error }
-    const state = normalize(JSON.parse(text))
-    validate(state)
-    return state
+    return normalize(JSON.parse(text))
   }
 
   constructor(dataDir: string) {
@@ -203,10 +205,6 @@ export class TokenMonitorStore {
       if (expectedRevision !== undefined && current.revision !== expectedRevision) {
         throw new PluginStoreConflictError(expectedRevision, current.revision)
       }
-      const next = merge(current, patch)
-      next.schemaVersion = TOKEN_MONITOR_SETTINGS_SCHEMA_VERSION
-      next.revision = current.revision + 1
-      validate(next)
       await withFileLock(this.path, async () => {
         // 锁内重读一次，覆盖另一个进程已提交的版本。
         this.state = await this.readDisk()
@@ -216,7 +214,8 @@ export class TokenMonitorStore {
         const committed = merge(this.state, patch)
         committed.schemaVersion = TOKEN_MONITOR_SETTINGS_SCHEMA_VERSION
         committed.revision = this.state.revision + 1
-        validate(committed)
+        // Validate the exact state that will be committed, after the locked re-read.
+        validateState(committed)
         await writeFileAtomic(this.path, JSON.stringify(committed, null, 2) + '\n', { mode: 0o600, dirMode: 0o700 })
         this.state = committed
         this.notify()

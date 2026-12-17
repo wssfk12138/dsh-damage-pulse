@@ -12,16 +12,17 @@ import { resolveBillingProvider } from './billing-rule-resolution.ts'
 import { OFFICIAL_PROVIDER_ID } from './pricing.ts'
 
 const rate = { oneOf: [{ type: 'number' }, { type: 'null' }] } as const
+const cacheWriteTypes = [{ type: 'number' }, { type: 'null' }, { type: 'string', enum: ['input'] }] as const
 const prices = { type: 'object', additionalProperties: false, properties: {
   input: { ...rate, description: 'Uncached input per million tokens in the model currency; null means unpriced.' },
   cacheHit: { ...rate, description: 'Cached input per million tokens in the model currency; null means unpriced.' },
-  cacheWrite: { oneOf: [{ type: 'number' }, { type: 'null' }, { type: 'string', enum: ['input'] }], description: 'Cache write per million tokens in the model currency. input inherits uncached input; null is unpriced; 0 is free. Omission preserves the current choice.' },
+  cacheWrite: { oneOf: cacheWriteTypes, description: 'Cache write per million tokens in the model currency. input inherits uncached input; null is unpriced; 0 is free. Omission preserves the current choice.' },
   output: { ...rate, description: 'Output per million tokens in the model currency; null means unpriced.' },
 } } as const
 const tiers = { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
   maxInputTokens: { oneOf: [{ type: 'integer' }, { type: 'null' }], required: true, description: 'Inclusive total-input ceiling; final tier must be null.' },
   input: { ...rate, required: true }, cacheHit: { ...rate, required: true }, output: { ...rate, required: true },
-  cacheWrite: { oneOf: [{ type: 'number' }, { type: 'null' }, { type: 'string', enum: ['input'] }], description: 'Cache write rate; omitted or input inherits this tier input price.' },
+  cacheWrite: { oneOf: cacheWriteTypes, description: 'Cache write rate; omitted or input inherits this tier input price.' },
 } } } as const
 const output = { schema: { type: 'json' } as const, render: (_args: unknown, value: JsonValue) => [{ type: 'text' as const, text: JSON.stringify(value) }] }
 
@@ -53,10 +54,10 @@ export function registerBillingTools(ctx: Context, store: TokenMonitorStore, han
         const snapshot = readBillingSnapshot(store, handle)
         return { revision: snapshot.revision, priceUnit: 'per million tokens', timezone: 'Asia/Shanghai', groups: groups.map(group => {
           const { owner, source } = resolveBillingProvider(snapshot.rules, group.provider)
-          return { ...group, enabled: owner?.enabled ?? false, ruleProvider: owner?.provider ?? null, ruleSource: source, models: group.models.map(model => ({
-            ...model, currency: owner?.models.find(item => item.model === model.model)?.currency ?? 'CNY', hasRule: owner?.models.some(item => item.model === model.model) ?? false,
-            rule: owner?.models.find(item => item.model === model.model) ?? emptyBillingRule(model.model),
-          })) }
+          return { ...group, enabled: owner?.enabled ?? false, ruleProvider: owner?.provider ?? null, ruleSource: source, models: group.models.map(model => {
+            const rule = owner?.models.find(item => item.model === model.model)
+            return { ...model, currency: rule?.currency ?? 'CNY', hasRule: !!rule, rule: rule ?? emptyBillingRule(model.model) }
+          }) }
         }) } as unknown as JsonValue
         })
       },
@@ -85,7 +86,7 @@ export function registerBillingTools(ctx: Context, store: TokenMonitorStore, han
         const models = await toolCtx.llm.listModels(args.provider)
         if (!models.some(model => model.id === args.model)) throw new Error('Model is not available for this provider. Read the model catalog again.')
         exec.signal.throwIfAborted()
-        const snapshot = readBillingSnapshot(store, handle)
+        const snapshot = structuredClone(readBillingSnapshot(store, handle))
         if (snapshot.revision !== args.expectedRevision) throw new Error('Billing revision conflict. Read current rules and reapply only the user-requested changes.')
         // 继承共享规则时拒绝写入：新建局部账号条目会遮蔽继承价格并默认关闭计费。
         const inherited = resolveBillingProvider(snapshot.rules, args.provider)
