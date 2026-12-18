@@ -85,7 +85,21 @@ async function launch(phase) {
     assert(page,'missing desktop window')
     page.setDefaultTimeout(20000)
     page.on('pageerror', () => observed.pageErrors++)
-    page.on('console', m => { if(m.type()==='error') observed.consoleErrors++ })
+    observed.diagnostics = {}
+    page.on('console', m => {
+      if(m.type()!=='error') return
+      observed.consoleErrors++
+      // Preserve error categories without storing full messages, credentials or URLs.
+      const kind = m.text().match(/net::ERR_[A-Z_]+|status of \d{3}|Content Security Policy|\w+Error\b/)?.[0] ?? 'other'
+      observed.diagnostics[kind] = (observed.diagnostics[kind] ?? 0)+1
+    })
+    page.on('response', res => {
+      const path = new URL(res.url()).pathname
+      if (/^\/(api\/token-monitor|token-monitor-assets)\//.test(path) && res.status()>=400) {
+        observed.pluginHttpFailures ??= []
+        observed.pluginHttpFailures.push(res.status())
+      }
+    })
     step(phase+' desktop bootstrap')
     await page.waitForFunction(() => location.protocol === 'dsh-app:' && window.dshDesktopBoot && !document.body.innerText.includes('Loading plugins'),null,{timeout:90000})
     for (const win of app.windows().filter(w=>w.url().includes('welcome.html'))) {
@@ -129,6 +143,23 @@ async function launch(phase) {
     check(phase+' billed exactly one yuan', result.count===1 && result.model==='deepseek-v4-flash' && result.amount===1)
     check(phase+' five installed modules',result.modules.join(',')==='billing,notify,overview,pet,wechat')
     check(phase+' image decoded',result.image.every(x=>x>0))
+    step(phase+' animated companion')
+    const canvas = page.locator('[data-token-monitor-whale-layer] canvas')
+    await canvas.waitFor()
+    observed.frames = await canvas.evaluate(async el=>{
+      const ctx = el.getContext('2d')
+      const frames = new Set()
+      for(let n=0;n<50 && frames.size<2;n++){
+        const pixels = ctx.getImageData(0,0,el.width,el.height).data
+        if (pixels.some((b,i)=>i%4===3 && b>0)) {
+          const hash = await crypto.subtle.digest('SHA-256',pixels)
+          frames.add(Array.from(new Uint8Array(hash)).join('.'))
+        }
+        await new Promise(resolve=>setTimeout(resolve,150))
+      }
+      return frames.size
+    })
+    check(phase+' one animated canvas', observed.frames===2 && await canvas.count()===1)
     await shot(page, phase, card)
     if (phase==='first') {
       step('reject unauthenticated write')
@@ -150,6 +181,14 @@ async function launch(phase) {
       const details=page.locator('[data-token-monitor-layer="details"]')
       await details.locator('tbody tr').first().waitFor()
       await shot(page,'usage',details)
+      step('check desktop theme and fee row')
+      const initial = await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))
+      await app.evaluate(({nativeTheme},dark)=>{ nativeTheme.themeSource=dark?'light':'dark' },initial)
+      await page.waitForTimeout(1000)
+      observed.nativeThemeChanged = await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))!==initial
+      if (observed.nativeThemeChanged) await shot(page,'alternate-theme',details)
+      await details.getByRole('button',{name:/收起概览|Collapse overview/i}).click()
+      await shot(page,'fee-row',details.locator('td[data-column="fee"]').first())
       const fees=await details.locator('td[data-column="fee"]').allInnerTexts()
       console.log('Rendered costs',fees)
       check('rendered fee',fees.some(t=>/[¥￥]\s*1(?:\.0+)?(?![\d.])/.test(t)))
@@ -160,12 +199,20 @@ async function launch(phase) {
       await page.locator('[data-token-monitor-layer="context-menu"]').getByText(/通知设置|Notification settings/i).click()
       await shot(page,'settings',page.locator('[data-token-monitor-layer="settings"]'))
     }
+    if (phase==='restart') {
+      await page.keyboard.press('Escape')
+      await page.locator('[data-token-monitor-layer="settings"]').waitFor({state:'hidden'})
+      await card.click({button:'right'})
+      await page.locator('[data-token-monitor-layer="context-menu"]').getByText(/计费规则|Billing rules/i).click()
+      await shot(page,'billing',page.locator('[data-token-monitor-layer="billing"]'))
+    }
     check(phase+' no uncaught renderer errors',observed.pageErrors===0)
+    check(phase+' no plugin HTTP errors',!observed.pluginHttpFailures?.length)
   } catch (error) {
     if (page && !page.isClosed()) await shot(page,'failure',page.locator('body')).catch(()=>{})
     throw error
   } finally {
-    step('close '+phase)
+    console.log('Closing',phase,observed.diagnostics)
     await app.close()
   }
 }
