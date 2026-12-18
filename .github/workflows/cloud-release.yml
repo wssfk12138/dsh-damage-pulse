@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: '正式发布才填写版本标签（如 v1.2.3），留空仅测试和打包'
+        description: '留空仅测试打包，check-oidc 仅验证授权，填写 v1.2.3 等准确标签才正式发布'
         type: string
         required: false
         default: ''
@@ -24,6 +24,7 @@ jobs:
     outputs:
       tag: ${{ steps.bundle.outputs.tag }}
       digest: ${{ steps.bundle.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +56,7 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ -n "$REQUESTED" ]]; then
-            [[ "$GITHUB_REF" == refs/heads/master && "$REQUESTED" == "v$version" ]]
+            [[ "$GITHUB_REF" == refs/heads/master && ( "$REQUESTED" == "v$version" || "$REQUESTED" == check-oidc ) ]]
           fi
           tgz="release/dsh-damage-pulse-$version.tgz"
           tar -xzf "$tgz" -C unpack
@@ -74,6 +75,7 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         if: github.event_name != 'pull_request'
         with:
           name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
@@ -81,3 +83,82 @@ jobs:
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
+
+  release:
+    name: ${{ inputs.publish == 'check-oidc' && 'Check npm identity only' || 'Publish GitHub and npm' }}
+    needs: verify
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
+      github.repository == 'wssfk12138/dsh-damage-pulse' && inputs.publish != '' &&
+      (inputs.publish == 'check-oidc' || inputs.publish == needs.verify.outputs.tag)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm-production
+    concurrency: npm-production
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.18.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: release
+      - name: Verify approved bytes and npm authentication without publishing
+        working-directory: release
+        env:
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "$DIGEST  SHA256SUMS" | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          npm install -g npm@11.16.0 --ignore-scripts
+          # npm dry-run alone accepts missing credentials. Require an actual OIDC exchange.
+          npm publish --dry-run --force --ignore-scripts --access public --loglevel=verbose \
+            "./dsh-damage-pulse-${TAG#v}.tgz" > "$RUNNER_TEMP/npm-probe.log" 2>&1
+          grep -q 'Successfully retrieved and set token' "$RUNNER_TEMP/npm-probe.log" || {
+            echo '::error::npm OIDC exchange failed. Check publisher configuration and expiry.'
+            exit 1
+          }
+          echo 'npm OIDC exchange succeeded. No package uploaded in this step.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish only the approved tag and compare both downloads
+        if: inputs.publish != 'check-oidc' && inputs.publish == needs.verify.outputs.tag
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          version="${TAG#v}"
+          pkg=dsh-damage-pulse
+          tgz="$pkg-$version.tgz"
+          registry="https://registry.npmjs.org/$pkg"
+          [[ "$(gh api "repos/$repo/branches/master" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq 'length')" == 0 ]]
+          [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$registry/$version")" == 404 ]]
+          latest=$(curl -fsS "$registry/latest" | jq -er .version)
+          [[ "$latest" != "$version" && "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" == "$version" ]]
+          tar -xOzf "$tgz" "package/docs/releases/$TAG.md" > ../notes.md
+          gh release create "$TAG" -R "$repo" --draft --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file ../notes.md "$tgz" *.json *.json.gz
+          gh release download "$TAG" -R "$repo" --dir ../draft
+          (cd ../draft && sha256sum -c ../release/SHA256SUMS)
+          npm publish "./$tgz" --ignore-scripts --access public --provenance --tag latest
+          for attempt in {1..18}; do
+            if curl -fsS "$registry/latest" | jq -e --arg v "$version" '.version == $v' &&
+              curl -fsS "$registry/-/$tgz" -o ../npm.tgz; then break; fi
+            sleep 10
+          done
+          cmp "$tgz" ../npm.tgz
+          gh release edit "$TAG" -R "$repo" --draft=false --latest
+          [[ "$(gh api "repos/$repo/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh release download "$TAG" -R "$repo" --dir ../published
+          (cd ../published && sha256sum -c ../release/SHA256SUMS)
+          echo "$TAG · GitHub and npm downloads verified" >> "$GITHUB_STEP_SUMMARY"
