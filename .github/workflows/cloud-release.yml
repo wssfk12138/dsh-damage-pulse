@@ -41,6 +41,9 @@ jobs:
           pnpm check:compat
           pnpm typecheck
           pnpm build
+          mkdir release unpack
+          pnpm pack --pack-destination release
+          pnpm check:bundle
       - name: Node and Vitest suites
         run: pnpm test
       - name: Pack and test the installed payload
@@ -54,14 +57,12 @@ jobs:
           if [[ -n "$REQUESTED" ]]; then
             [[ "$GITHUB_REF" == refs/heads/master && "$REQUESTED" == "v$version" ]]
           fi
-          mkdir release unpack
-          pnpm pack --pack-destination release
-          pnpm check:bundle
           tgz="release/dsh-damage-pulse-$version.tgz"
           tar -xzf "$tgz" -C unpack
           node scripts/cloud-assets.mjs unpack/package release
           node scripts/smoke-package-tgz.mjs unpack/package
-          npm publish --dry-run --ignore-scripts --access public "./$tgz"
+          # A rehearsal may use an already published version.
+          npm publish --dry-run --force --ignore-scripts --access public "./$tgz"
           (cd release && sha256sum *.tgz *.json *.json.gz > SHA256SUMS)
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
