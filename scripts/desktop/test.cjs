@@ -1,14 +1,182 @@
+// Exercise the shipped executable and its embedded renderer on a disposable runner.
 const { _electron } = require('playwright-core')
-const {fs, join, exe, root, env, profile} = require('./env.cjs')
-fs.writeFileSync(join(profile,'cordis.yml'),'[]\n')
-console.log('Launching isolated desktop')
-async function run() {
-  const app = await _electron.launch({executablePath:exe, args:['--user-data-dir='+join(root,'electron'),'--proxy-server=http://127.0.0.1:9'],env,cwd:root,timeout:60000})
-  try {
-    console.log('Desktop version', await app.evaluate(({app})=>app.getVersion()))
-    await app.firstWindow()
-    await new Promise(resolve=>setTimeout(resolve,15000))
-    console.log('Desktop windows',app.windows().map(w=>new URL(w.url()).protocol))
-  } finally { await app.close() }
+const { setTimeout: wait } = require('node:timers/promises')
+const { fs, join, assert, exe, root, env, profile, installed, json, sha } = require('./env.cjs')
+const host = json('evidence/host.json')
+const plugin = json('evidence/plugin.json')
+const report = {host, plugin, passed: false, checks: [], screenshots: {}, launches: []}
+const save = () => fs.writeFileSync('evidence/report.json', JSON.stringify(report, null, 2))
+function step(name) {
+  console.log(name)
+  report.step = name
+  save()
 }
-run().catch(e=>{console.error(e.message.slice(0,350));process.exit(1)})
+function check(name, value) {
+  assert.ok(value, name)
+  report.checks.push(name)
+  save()
+}
+async function prepare() {
+  const socket = require('node:net').createServer()
+  await new Promise((ok, fail) => socket.once('error', fail).listen(0, '127.0.0.1', ok))
+  const port = socket.address().port
+  await new Promise(ok => socket.close(ok))
+  assert(![8765,18765].includes(port))
+  report.port = port
+  const documents = join(root,'documents')
+  fs.mkdirSync(documents)
+  fs.writeFileSync(join(profile,'cordis.yml'),'[]\n')
+  fs.writeFileSync(join(profile,'cordis.patch.yml'), `- id: webserver
+  config:
+    host: 127.0.0.1
+    port: ${port}
+- id: dsh-token-monitor
+  config:
+    notificationsEnabled: false
+    wechatNotificationsEnabled: false
+- id: workspace-controller
+  config:
+    documentsDirectory: ${JSON.stringify(documents)}
+- id: ui-settings-account
+  config:
+    version: 1
+    step: done
+    developerTools: true
+    completion: api-key
+`)
+  const ledger = join(env.DSH_HOME, 'data/dsh-token-monitor')
+  fs.mkdirSync(ledger, {recursive:true})
+  const row = {
+    sessionId:'desktop-fixture', turn:1, step:1, sourceEventSeq:1, timestamp:Date.now(),
+    provider:'deepseek-official', model:'deepseek-v4-flash', inputTokens:1000000,
+    cacheReadTokens:0, cacheWriteTokens:0, outputTokens:0, reasoningTokens:0,
+    costInput:1, costCache:0, costCacheRead:0, costCacheWrite:0, costOutput:0, cost:1,
+    peak:false, billingStatus:'priced'
+  }
+  fs.writeFileSync(join(ledger,'usage.jsonl'),JSON.stringify(row)+'\n',{flag:'wx'})
+}
+async function shot(page, name, target) {
+  await target.waitFor({state:'visible'})
+  await page.waitForTimeout(400)
+  assert(await target.isVisible())
+  const path = 'evidence/'+name+'.png'
+  await page.screenshot({path, timeout:15000})
+  report.screenshots[name] = sha(path)
+  save()
+}
+async function launch(phase) {
+  step(phase + ' desktop launch')
+  const app = await _electron.launch({executablePath:exe, args:[
+    '--user-data-dir='+join(root,'electron'), '--lang=zh-CN',
+    '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]',
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'
+  ],env,cwd:root,timeout:60000})
+  let page
+  const observed = {phase, pid:app.process().pid, pageErrors:0, consoleErrors:0}
+  report.launches.push(observed)
+  try {
+    observed.version = await app.evaluate(({app}) => app.getVersion())
+    check(phase+' running desktop version', observed.version === host.hostVersion)
+    for(let i=0; i<300 && !page; i++) {
+      page = app.windows().find(w => w.url().startsWith('dsh-app:'))
+      if(!page) await wait(200)
+    }
+    assert(page,'missing desktop window')
+    page.setDefaultTimeout(20000)
+    page.on('pageerror', () => observed.pageErrors++)
+    page.on('console', m => { if(m.type()==='error') observed.consoleErrors++ })
+    step(phase+' desktop bootstrap')
+    await page.waitForFunction(() => location.protocol === 'dsh-app:' && window.dshDesktopBoot && !document.body.innerText.includes('Loading plugins'),null,{timeout:90000})
+    for (const win of app.windows().filter(w=>w.url().includes('welcome.html'))) {
+      await win.waitForFunction(()=>!!window.dshWelcome)
+      await win.evaluate(()=>window.dshWelcome.skip())
+    }
+    await page.evaluate(()=>window.dshDesktopBoot.ready())
+    await app.evaluate(({BrowserWindow})=>{
+      const w = BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('dsh-app:'))
+      w.setContentSize(1260,900)
+      w.show()
+      w.focus()
+    })
+    step(phase+' balance widget')
+    const card = page.locator('[data-token-monitor-balance]').first()
+    await card.waitFor({state:'visible',timeout:45000})
+    const state = json(join(profile,'.dsh-damage-pulse/module-state.json'))
+    check(phase+' loaded plugin revision', state.version===plugin.version && !state.restartRequired &&
+      state.manifest.core.find(f=>f.root==='client' && f.path==='client.js')?.sha256===plugin.client)
+    step(phase+' authenticated API and synthetic ledger')
+    const result = await page.evaluate(async()=>{
+      const get = async path=>{
+        const response = await fetch('/api/token-monitor/'+path)
+        if(!response.ok) throw Error(path+' HTTP '+response.status)
+        return response.json()
+      }
+      const settings = await get('settings')
+      const usage = await get('usage')
+      const summary = await get('usage-summary?range=all')
+      const modules = await get('modules')
+      const image = new Image()
+      image.src='/token-monitor-assets/whale-girl/idle.png'
+      await image.decode()
+      return {budget:settings.settings.dailyBudgetCny, revision:settings.revision,
+        count:usage.length, model:usage[0]?.model, amount:summary.spendCny,
+        modules:modules.modules.filter(m=>m.status==='installed').map(m=>m.id).sort(),
+        image:[image.naturalWidth,image.naturalHeight]}
+    })
+    observed.results = result
+    console.log(result)
+    check(phase+' billed exactly one yuan', result.count===1 && result.model==='deepseek-v4-flash' && result.amount===1)
+    check(phase+' five installed modules',result.modules.join(',')==='billing,notify,overview,pet,wechat')
+    check(phase+' image decoded',result.image.every(x=>x>0))
+    await shot(page, phase, card)
+    if (phase==='first') {
+      step('reject unauthenticated write')
+      const response = await fetch('http://127.0.0.1:'+report.port+'/api/token-monitor/settings',{
+        method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:result.revision,patch:{dailyBudgetCny:777}})
+      })
+      check('unauthenticated write rejected',[401,403].includes(response.status))
+      step('write isolated budget')
+      const value = await page.evaluate(async revision=>{
+        const r = await fetch('/api/token-monitor/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:revision,patch:{dailyBudgetCny:42.5}})})
+        return r.ok && (await r.json()).settings.dailyBudgetCny
+      },result.revision)
+      check('budget saved', result.budget!==42.5 && value===42.5)
+      step('show usage details from the balance menu')
+      await card.click({button:'right'})
+      const item = page.getByRole('menuitem',{name:/用量|Usage/i}).first()
+      await shot(page,'menu',item)
+      await item.click()
+      const details=page.locator('[data-token-monitor-layer="details"]')
+      await details.locator('tbody tr').first().waitFor()
+      await shot(page,'usage',details)
+      const fees=await details.locator('td[data-column="fee"]').allInnerTexts()
+      console.log('Rendered costs',fees)
+      check('rendered fee',fees.some(t=>/[¥￥]\s*1(?:\.0+)?(?![\d.])/.test(t)))
+    } else {
+      check('budget persisted across restart',result.budget===42.5)
+      step('notification settings')
+      await card.click({button:'right'})
+      await page.locator('[data-token-monitor-layer="context-menu"]').getByText(/通知设置|Notification settings/i).click()
+      await shot(page,'settings',page.locator('[data-token-monitor-layer="settings"]'))
+    }
+    check(phase+' no uncaught renderer errors',observed.pageErrors===0)
+  } catch (error) {
+    if (page && !page.isClosed()) await shot(page,'failure',page.locator('body')).catch(()=>{})
+    throw error
+  } finally {
+    step('close '+phase)
+    await app.close()
+  }
+}
+async function main() {
+  await prepare()
+  await launch('first')
+  await launch('restart')
+  report.passed=true
+  step('PASS')
+}
+main().catch(error=>{
+  console.error(error.message.slice(0,350))
+  process.exitCode=1
+})
