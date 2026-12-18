@@ -97,7 +97,8 @@ async function launch(phase) {
       const path = new URL(res.url()).pathname
       if (/^\/(api\/token-monitor|token-monitor-assets)\//.test(path) && res.status()>=400) {
         observed.pluginHttpFailures ??= []
-        observed.pluginHttpFailures.push(res.status())
+        const route = path.match(/^\/(?:api\/token-monitor|token-monitor-assets)\/[a-z-]+/)?.[0]
+        observed.pluginHttpFailures.push({status:res.status(), route})
       }
     })
     step(phase+' desktop bootstrap')
@@ -183,10 +184,14 @@ async function launch(phase) {
       await shot(page,'usage',details)
       step('check desktop theme and fee row')
       const initial = await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))
-      await app.evaluate(({nativeTheme},dark)=>{ nativeTheme.themeSource=dark?'light':'dark' },initial)
-      await page.waitForTimeout(1000)
-      observed.nativeThemeChanged = await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))!==initial
-      if (observed.nativeThemeChanged) await shot(page,'alternate-theme',details)
+      // Drive the renderer's system media query. Let Harness update its own theme.
+      await page.emulateMedia({colorScheme:initial?'light':'dark'})
+      await page.waitForFunction(prev=>document.body.hasAttribute('data-ds-dark-theme')!==prev,initial)
+      const scene = await page.evaluate(()=>getComputedStyle(document.body).getPropertyValue('--tm-glass-scene'))
+      check('system theme changed the plugin scene',scene.includes(initial?'usage-morning.png':'usage-moon.png'))
+      await shot(page,'alternate-theme',details)
+      await page.emulateMedia({colorScheme:initial?'dark':'light'})
+      await page.waitForFunction(prev=>document.body.hasAttribute('data-ds-dark-theme')===prev,initial)
       await details.getByRole('button',{name:/收起概览|Collapse overview/i}).click()
       await shot(page,'fee-row',details.locator('td[data-column="fee"]').first())
       const fees=await details.locator('td[data-column="fee"]').allInnerTexts()
@@ -206,14 +211,24 @@ async function launch(phase) {
       await page.locator('[data-token-monitor-layer="context-menu"]').getByText(/计费规则|Billing rules/i).click()
       await shot(page,'billing',page.locator('[data-token-monitor-layer="billing"]'))
     }
+    await page.waitForTimeout(500)
     check(phase+' no uncaught renderer errors',observed.pageErrors===0)
     check(phase+' no plugin HTTP errors',!observed.pluginHttpFailures?.length)
   } catch (error) {
     if (page && !page.isClosed()) await shot(page,'failure',page.locator('body')).catch(()=>{})
     throw error
   } finally {
-    console.log('Closing',phase,observed.diagnostics)
+    // Snapshot at the boundary. During shutdown the renderer can outlive the host.
+    const live = structuredClone(observed)
+    report.launches[report.launches.length-1] = live
+    console.log('Closing',phase,live.diagnostics,live.pluginHttpFailures || [])
     await app.close()
+    live.shutdown = {
+      consoleErrors:observed.consoleErrors-live.consoleErrors,
+      pageErrors:observed.pageErrors-live.pageErrors,
+      pluginHttpFailures:(observed.pluginHttpFailures || []).slice(live.pluginHttpFailures?.length || 0)
+    }
+    save()
   }
 }
 async function main() {

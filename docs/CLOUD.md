@@ -34,6 +34,17 @@ node scripts/smoke-package-tgz.mjs "$out/package"
 
 适配新宿主时核对官方版本、依赖和错误，区分 scripts/dsh-compatibility.mjs 中已知版本和预留许可。必要时修改来源、运行 pnpm compat:write 并核对 tests/package-compat.test.ts。预留许可不代表桌面验收。隔离冒烟覆盖模拟宿主中的真实包，涉及加载、设置或资源等变更仍须按 AGENTS.md 验证隔离桌面。
 
+## 在 Windows 桌面上验收
+
+在手机浏览器打开 [Cloud checks and release](https://github.com/wssfk12138/dsh-damage-pulse/actions/workflows/cloud-release.yml)，点 **Run workflow**，选要验证的分支，留空发布参数。也可查看 master、ci/ 分支推送或本仓库 PR 自动发起的运行。外部 fork PR 仅运行常规检查，需要维护者审查后在仓内分支做桌面验收。
+
+1. **verify** 在 Linux 编译、测试并生成候选 tgz 和模块附件。此处的隔离冒烟只用测试宿主。
+2. **windows** 在一次性 GitHub 托管机器上读取 [官方 Windows x64 develop 更新源](https://download.deepseek.com/dsh-desk/feeds/win-x64/develop.yml)，核验 SHA-512、安装器和程序的数字签名，解出原版桌面程序。它用桌面 CLI 的 desktop 配置安装本次 verify 产物，检查装入文件，随后启动真实桌面程序两次。只使用合成数据，桌面进程限制外网访问，不登录或调用付费模型。
+3. 打开运行摘要的 **Artifacts**，下载 **windows-desktop** 压缩包。report.json 记录提交、程序和插件摘要、进程号、运行期及退出阶段诊断。核对 passed、两次启动的金额和预算，再查看 PNG 截图。启动失败可能只有部分文件。桌面服务退出时的请求与运行期检查分开记录。
+4. 结果只适用于本次摘要、实际宿主版本及覆盖的操作。核对用量、菜单、计费、设置与明暗主题，视觉效果仍需人工确认。真实账户、付费调用、微信投递、旧安装升级和卸载未由此任务覆盖。下载、签名或安装异常请先排查对应步骤，勿跳过校验。
+
+正式发布等待同一运行的 verify 和 windows 均通过，随后仍需维护者审批。仅需复测时保持发布参数为空。
+
 ## 审核与发布
 
 1. PR 和 master 推送自动测试。发布前审核版本、变更范围、隐私、依赖、兼容性、桌面证据和发布说明。package.json 的 files 须包含本次 docs/releases/vX.Y.Z.md，版本必须高于 npm latest。获准合入后核对 master 的提交。
