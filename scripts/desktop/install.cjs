@@ -17,6 +17,10 @@ const pkg = json(join(installed,'package.json'))
 assert.equal(pkg.version, json('package.json').version)
 assert.equal(pkg.name,'dsh-damage-pulse')
 assert.equal(fs.realpathSync(installed).toLowerCase(), installed.toLowerCase())
+for (const file of ['package.json','lib/client.js','lib/index.js','runtime/manifest.json']) {
+  const packed = execFileSync('tar.exe',['-xOzf',tgz,'package/'+file], {maxBuffer:32*1024*1024})
+  assert(packed.equals(fs.readFileSync(join(installed,file))), 'Installed bytes differ for '+file)
+}
 const manifest = json(join(installed,'runtime/manifest.json'))
 assert.equal(manifest.version, pkg.version)
 const files = [...manifest.core, ...manifest.modules.flatMap(m=>m.files)]

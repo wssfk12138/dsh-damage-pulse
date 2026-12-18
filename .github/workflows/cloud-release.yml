@@ -69,14 +69,14 @@ jobs:
           echo "digest=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           {
             echo "### v$version · $GITHUB_SHA"
-            echo '仅完成自动化，未验证真实桌面。正式发布需要另行审批。'
+            echo '已完成打包和隔离冒烟。真实桌面结果见 windows 任务。正式发布需要另行审批。'
             echo '~~~'
             cat release/SHA256SUMS
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: release/
@@ -84,9 +84,60 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  windows:
+    needs: verify
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.18.1'
+          package-manager-cache: false
+      - name: Verify and extract official desktop
+        run: ./scripts/desktop/windows.ps1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - name: Bind the Windows test to the candidate archive
+        env:
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          if ((Get-FileHash candidate/SHA256SUMS).Hash -ne $env:DIGEST) { throw 'Manifest mismatch' }
+          $tgz = @(Get-ChildItem 'candidate/*.tgz' -File)
+          if ($tgz.Count -ne 1) { throw 'Expected one archive' }
+          $hash = (Get-FileHash $tgz[0]).Hash.ToLowerInvariant()
+          if ((Get-Content candidate/SHA256SUMS) -cnotcontains "$hash  $($tgz[0].Name)") { throw 'Candidate mismatch' }
+      - name: Install in a clean desktop profile
+        run: |
+          npm install --prefix scripts/desktop --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.61.1
+          if ($LASTEXITCODE) { throw 'Playwright install failed' }
+          node scripts/desktop/install.cjs
+      - name: Exercise desktop
+        run: |
+          New-NetFirewallRule -DisplayName 'DSH isolated desktop' -Direction Outbound -Program "$env:DSH_EXE" -Action Block -RemoteAddress Internet -ErrorAction Stop | Out-Null
+          node scripts/desktop/test.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evidence/*.png
+            evidence/*.json
+          retention-days: 7
+          if-no-files-found: warn
+
   release:
     name: ${{ inputs.publish == 'check-oidc' && 'Check npm identity only' || 'Publish GitHub and npm' }}
-    needs: verify
+    needs: [verify, windows]
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
       github.repository == 'wssfk12138/dsh-damage-pulse' && inputs.publish != '' &&

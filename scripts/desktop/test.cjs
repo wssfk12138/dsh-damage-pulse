@@ -222,6 +222,14 @@ async function main() {
   await launch('restart')
   report.passed=true
   step('PASS')
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+      '### Windows x64 · DeepSeek Harness '+host.hostVersion+' · PASS',
+      '桌面安装、合成账单、动画、菜单、设置保存和重启均通过。可下载 windows-desktop 产物查看截图及 report.json。',
+      '', '插件 '+plugin.version+' · '+report.checks.length+' 项检查 · SHA-256 `'+plugin.tgz+'`',
+      '', '提交 `'+host.source+'`。仅验证隔离桌面，不含真实账户或付费调用。', ''
+    ].join('\n'))
+  }
 }
 main().catch(error=>{
   console.error(error.message.slice(0,350))
