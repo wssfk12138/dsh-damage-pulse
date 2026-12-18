@@ -1,0 +1,82 @@
+name: Cloud checks and release
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, 'ci/**']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '正式发布才填写版本标签（如 v1.2.3），留空仅测试和打包'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TZ: Asia/Shanghai
+    outputs:
+      tag: ${{ steps.bundle.outputs.tag }}
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.18.1'
+          package-manager-cache: false
+      - name: Install pinned tools and build the contract
+        run: |
+          npm install -g pnpm@11.7.0 --ignore-scripts
+          bash scripts/cloud-setup.sh
+      - name: Compatibility, types and build
+        run: |
+          pnpm check:compat
+          pnpm typecheck
+          pnpm build
+      - name: Node and Vitest suites
+        run: pnpm test
+      - name: Pack and test the installed payload
+        id: bundle
+        env:
+          REQUESTED: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$REQUESTED" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/master && "$REQUESTED" == "v$version" ]]
+          fi
+          mkdir release unpack
+          pnpm pack --pack-destination release
+          pnpm check:bundle
+          tgz="release/dsh-damage-pulse-$version.tgz"
+          tar -xzf "$tgz" -C unpack
+          node scripts/cloud-assets.mjs unpack/package release
+          node scripts/smoke-package-tgz.mjs unpack/package
+          npm publish --dry-run --ignore-scripts --access public "./$tgz"
+          (cd release && sha256sum *.tgz *.json *.json.gz > SHA256SUMS)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### v$version · $GITHUB_SHA"
+            echo '仅完成自动化，未验证真实桌面。正式发布需要另行审批。'
+            echo '~~~'
+            cat release/SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
