@@ -1,5 +1,7 @@
 /** Copy for the permanent manager and minimal changes to existing settings. */
 export const moduleZh = {
+  modulesPackageOlder: '模块已更新，DSH 仍按完整包 v{version} 判断兼容性。请安装 v{current} 完整包后重启 DSH。',
+  modulesFullPackage: '此处只更新模块。若要支持新版 DSH，请安装完整插件包并重启。',
   modulesRetry: '重试清理', modulesSelection: '选择要卸载的模块', modulesTitle: '卸载与更新', modulesVersion: '当前插件版本', modulesUnchecked: '尚未检查更新',
   modulesCheck: '检查更新', modulesInstall: '安装更新', modulesWorking: '处理中…', modulesLatest: '最新版本 v{version}',
   modulesNote: '已卸载模块禁止自动重装。用量采集属于常驻后台基础服务；卸载整个插件时一并停止。',
@@ -23,6 +25,8 @@ export const moduleZh = {
   modulesLoading: '正在读取模块状态…', notificationSettings: '通知设置', modulesAnchor: '插件管理',
 }
 export const moduleEn: Record<keyof typeof moduleZh, string> = {
+  modulesPackageOlder: 'Modules updated. DSH still checks package v{version} for compatibility. Install the full v{current} package and restart DSH.',
+  modulesFullPackage: 'This updates modules only. For a newer DSH version, install the full plugin package and restart DSH.',
   modulesRetry: 'Retry cleanup', modulesSelection: 'Select modules to remove', modulesTitle: 'Uninstall & update', modulesVersion: 'Current plugin version', modulesUnchecked: 'Updates not checked',
   modulesCheck: 'Check updates', modulesInstall: 'Install update', modulesWorking: 'Working…', modulesLatest: 'Latest v{version}',
   modulesNote: 'Removed modules are never automatically reinstalled. Background usage collection continues until the entire plugin is uninstalled.',

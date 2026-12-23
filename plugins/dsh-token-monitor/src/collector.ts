@@ -4,8 +4,8 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent'
-import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import { onAssistantBoundary, onLiveSessionEvent } from './host-events.ts'
+import type { Session } from '@deepseek-ai/dsh-session'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import { priceUsage, type PricingTable } from './pricing.ts'
 import { recordCharge } from './charge.ts'
@@ -96,18 +96,14 @@ export function attachCollector(
   options: CollectorOptions = {},
 ): void {
   const requests = new WeakMap<Session, { turn: number; step: number; billing: BillingSnapshot }>()
-  ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+  onAssistantBoundary(ctx, (session, frame) => {
     if (frame.type === 'start') {
       const billing = options.readBilling?.()
-      if (billing !== undefined) requests.set(agent.session, { turn: frame.turn, step: frame.step, billing: structuredClone(billing) })
-    } else if (frame.type === 'end') {
-      requests.delete(agent.session)
-    }
+      if (billing !== undefined) requests.set(session, { turn: frame.turn, step: frame.step, billing: structuredClone(billing) })
+    } else requests.delete(session)
   })
-  ctx.on('session/event', (session: Session, event: SessionEvent) => {
+  onLiveSessionEvent(ctx, (session, event) => {
     if (event.type !== 'assistant/message') return
-    // Opening a historical session must never apply today's rules to old events.
-    if (typeof session.firstLiveSeq === 'number' && event.seq < session.firstLiveSeq) return
     const usage = event.data.usage
     if (usage === undefined) return
     const source = event.data.message.source

@@ -23,6 +23,22 @@ async function fixture() {
 }
 
 describe('physical module lifecycle', () => {
+  it('reports the package read by the loader independently of the installed module version', async () => {
+    const f = await fixture()
+    const roots = { ...f.roots, host: join(f.dir, 'runtime', 'host') }
+    await mkdir(roots.host, { recursive: true })
+    for (const file of [...f.manifest.core, ...f.manifest.modules.flatMap(m => m.files)]) {
+      await writeFile(join(roots.host, file.path), 'payload')
+    }
+    const open = () => ModuleManager.open(f.manifest, f.state, roots, f.lifecycle)
+    const file = join(f.dir, 'package.json')
+    await writeFile(file, JSON.stringify({ name: 'dsh-damage-pulse', version: '4.0.1' }))
+    expect((await open()).snapshot()).toMatchObject({ version: '4.0.3', packageVersion: '4.0.1' })
+    for (const input of ['{', '{"name":"other","version":"4.0.1"}', '{"name":"dsh-damage-pulse","version":"bad"}']) {
+      await writeFile(file, input)
+      expect((await open()).snapshot().packageVersion).toBeUndefined()
+    }
+  })
   it('removes selected bytes, preserves data by default request, leaves other modules and core intact', async () => {
     const f = await fixture()
     const result = await f.manager.uninstall({ ids: ['billing'], preserveData: true, expectedRevision: 0 })

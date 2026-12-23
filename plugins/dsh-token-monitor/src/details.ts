@@ -6,7 +6,7 @@ import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { assistantStreamFirstTokenTime, lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent'
+import { currentRequestConfig, onAssistantBoundary, onLiveSessionEvent } from './host-events.ts'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-session-persistence'
@@ -165,16 +165,15 @@ export function attachDetails(ctx: Context, store: DetailStore, _table: PricingT
   const remember = (s: Session, title?: string) => store.remember({ id: s.id, title: title ?? store.sessions.get(s.id)?.title ?? s.id, project: s.header.cwd ?? '', child: s.header.origin === 'subagent', parent: s.header.origin === 'subagent' ? s.header.parentSession : undefined })
   for (const s of ctx.sessions.list()) remember(s)
   ctx.on('session/created', s => remember(s))
-  ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+  onAssistantBoundary(ctx, (session, frame) => {
     if (frame.type === 'start') {
       // The loop commits request/header before start and settles before end.
-      const config = agent.session.requestHeader()?.config
-      active.set(agent.session, { at: Date.now(), turn: frame.turn, step: frame.step, ...config === undefined ? {} : { provider: config.provider, model: config.model, ...config.reasoningEffort === undefined ? {} : { reasoningEffort: config.reasoningEffort } } })
-    } else if (frame.type === 'end') active.delete(agent.session)
+      const config = currentRequestConfig(session)
+      active.set(session, { at: Date.now(), turn: frame.turn, step: frame.step, ...config === undefined ? {} : { provider: config.provider, model: config.model, ...config.reasoningEffort === undefined ? {} : { reasoningEffort: config.reasoningEffort } } })
+    } else active.delete(session)
   })
   const calls = new WeakMap<Session, Map<string,string>>()
-  ctx.on('session/event', (s, event) => {
-    if (event.seq < s.firstLiveSeq) return
+  onLiveSessionEvent(ctx, (s, event) => {
     if (event.type === 'tool/result') {
       const data = event.data
       const key = data.turn + ':' + data.step + ':' + data.message.toolCallId

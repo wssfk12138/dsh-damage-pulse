@@ -1,7 +1,7 @@
 /** Permanent usage capture; optional billing is supplied by its live module. */
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent'
-import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import { onAssistantBoundary, onLiveSessionEvent } from './host-events.ts'
+import type { Session } from '@deepseek-ai/dsh-session'
 import type { BillingSnapshot } from '@deepseek-ai/dsh-token-monitor-contract'
 import { isValidUsageRecord, type UsageRecord } from './types.ts'
 import type { UsageStorage } from './storage.ts'
@@ -19,15 +19,14 @@ export function attachUsageCollector(ctx: Context, storage: UsageStorage, option
   const requests = new WeakMap<Session, { turn: number; step: number; billing: BillingSnapshot }>()
   let active = true
   ctx.effect(() => () => { active = false }, 'token-monitor: usage capture lifetime')
-  ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+  onAssistantBoundary(ctx, (session, frame) => {
     if (frame.type === 'start') {
       const billing = options.readBilling?.()
-      if (billing !== undefined) requests.set(agent.session, { turn: frame.turn, step: frame.step, billing: structuredClone(billing) })
-    } else if (frame.type === 'end') requests.delete(agent.session)
+      if (billing !== undefined) requests.set(session, { turn: frame.turn, step: frame.step, billing: structuredClone(billing) })
+    } else requests.delete(session)
   })
-  ctx.on('session/event', (session: Session, event: SessionEvent) => {
+  onLiveSessionEvent(ctx, (session, event) => {
     if (!active || event.type !== 'assistant/message') return
-    if (typeof session.firstLiveSeq === 'number' && event.seq < session.firstLiveSeq) return
     const usage = event.data.usage, source = event.data.message.source
     if (usage === undefined || source.kind !== 'model') return
     const raw: UsageRecord = {

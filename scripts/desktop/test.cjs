@@ -134,7 +134,7 @@ async function launch(phase) {
       const image = new Image()
       image.src='/token-monitor-assets/whale-girl/idle.png'
       await image.decode()
-      return {budget:settings.settings.dailyBudgetCny, revision:settings.revision,
+      return {budget:settings.settings.dailyBudgetCny, revision:settings.revision, packageVersion:modules.packageVersion,
         count:usage.length, model:usage[0]?.model, amount:summary.spendCny,
         modules:modules.modules.filter(m=>m.status==='installed').map(m=>m.id).sort(),
         image:[image.naturalWidth,image.naturalHeight]}
@@ -143,6 +143,7 @@ async function launch(phase) {
     console.log(result)
     check(phase+' billed exactly one yuan', result.count===1 && result.model==='deepseek-v4-flash' && result.amount===1)
     check(phase+' five installed modules',result.modules.join(',')==='billing,notify,overview,pet,wechat')
+    check(phase+' loaded full package matches the module release',result.packageVersion===plugin.version)
     check(phase+' image decoded',result.image.every(x=>x>0))
     step(phase+' animated companion')
     const canvas = page.locator('[data-token-monitor-whale-layer] canvas')
@@ -239,8 +240,9 @@ async function main() {
   step('PASS')
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
-      '### Windows x64 · DeepSeek Harness '+host.hostVersion+' · PASS',
-      '桌面安装、合成账单、动画、菜单、设置保存和重启均通过。可下载 windows-desktop 产物查看截图及 report.json。',
+      '### Windows x64 · '+host.channel+' · DeepSeek Harness '+host.hostVersion+' · PASS',
+      '桌面安装、合成账单、动画、菜单、设置保存和重启均通过。可下载 windows-desktop-'+host.channel+' 产物查看截图、loader.json 和 report.json。',
+      json('evidence/loader.json').baseline ? '该版本在桌面基线内。' : '这是基线外的实测版本。请审核本次结果后再更新桌面基线。',
       '', '插件 '+plugin.version+' · '+report.checks.length+' 项检查 · SHA-256 `'+plugin.tgz+'`',
       '', '提交 `'+host.source+'`。仅验证隔离桌面，不含真实账户或付费调用。', ''
     ].join('\n'))

@@ -15,6 +15,16 @@ function mount(result: ModuleSnapshot = snapshot) {
   render(<ModuleManagerPanel snapshot={snapshot} refresh={refresh} onClose={onClose} onConfigErased={onConfigErased} api={api} t={t} />)
   return { api, refresh, onClose, onConfigErased }
 }
+it('distinguishes the installed DSH package from upgraded modules and supports older managers', () => {
+  const props = { refresh: vi.fn(), onClose: vi.fn(), t }
+  const view = (value: ModuleSnapshot) => <ModuleManagerPanel {...props} snapshot={value} />
+  const { rerender } = render(view(snapshot))
+  expect(screen.getByText(/此处只更新模块/)).toBeDefined()
+  rerender(view({ ...snapshot, packageVersion: '4.0.1' }))
+  expect(screen.getByText(/完整包 v4.0.1.*安装 v4.0.3 完整包/)).toBeDefined()
+  rerender(view({ ...snapshot, packageVersion: snapshot.version }))
+  expect(screen.queryByText(/模块已更新/)).toBeNull()
+})
 it('keeps the whole-plugin capsule last and requests explicit removal with preservation selected', async () => {
   const { api } = mount()
   const capsules = document.querySelectorAll('section')

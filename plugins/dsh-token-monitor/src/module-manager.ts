@@ -1,11 +1,21 @@
 import { access, mkdir, readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import type { ModuleArtifact, ModuleReleaseManifest, ModuleSnapshot, ModuleUninstallRequest } from '@deepseek-ai/dsh-token-monitor-contract'
 import { atomicJson, compareReleaseVersions, confinedPath, removeArtifact, validModuleId, validReleaseVersion, validateManifest, verifyArtifact, type ArtifactRoots } from './module-files.ts'
 import { ModuleCommittedError, ModuleRollbackError, recoverModuleTransaction, type PersistModuleState } from './module-transaction.ts'
 
 interface Removal { preserveData: boolean; preserveConfig?: boolean; preserveHistory?: boolean; pending: boolean; erased?: boolean }
+
+// Module updates replace runtime payloads but leave the host's package manifest
+// intact. Older bootstraps can therefore load this manager with an older gate.
+async function readPackageVersion(roots: ArtifactRoots): Promise<string | undefined> {
+  try {
+    const value = JSON.parse(await readFile(resolve(roots.host, '../../package.json'), 'utf8'))
+    if (value?.name === 'dsh-damage-pulse' && validReleaseVersion(value.version)) return value.version
+  } catch { /* An unavailable display hint must not block a valid installation. */ }
+  return undefined
+}
 function validRemoval(record: Removal): boolean {
   return !!record && typeof record.pending === 'boolean' && typeof record.preserveData === 'boolean'
     && [record.preserveConfig, record.preserveHistory, record.erased].every(value => value === undefined || typeof value === 'boolean')
@@ -42,6 +52,7 @@ export class ModuleManager {
     private readonly stateFile: string,
     readonly roots: ArtifactRoots,
     private readonly lifecycle: ModuleLifecycle,
+    private readonly packageVersion: string | undefined,
   ) {}
 
   static async open(manifest: unknown, stateFile: string, roots: ArtifactRoots, lifecycle: ModuleLifecycle, allowPackageReinstall = false): Promise<ModuleManager> {
@@ -102,7 +113,7 @@ export class ModuleManager {
       state.revision++
       await atomicJson(stateFile, state)
     }
-    const manager = new ModuleManager(release, state, stateFile, roots, lifecycle)
+    const manager = new ModuleManager(release, state, stateFile, roots, lifecycle, await readPackageVersion(roots))
     if (incompleteReinstall) manager.cleanupErrors.set('plugin', 'PLUGIN_REINSTALL_INCOMPLETE')
     // A copied update must not bring an explicitly removed payload back to disk.
     if (state.wholePlugin) await lifecycle.stopCore()
@@ -132,6 +143,7 @@ export class ModuleManager {
   snapshot(): ModuleSnapshot {
     return {
       schemaVersion: 1, revision: this.state.revision, version: this.state.version,
+      ...(this.packageVersion ? { packageVersion: this.packageVersion } : {}),
       pluginRemoved: !!this.state.wholePlugin, restartRequired: this.state.restartRequired,
       ...(this.state.wholePlugin?.pending ? { cleanupPending: true } : {}),
       ...(this.cleanupErrors.size ? { cleanupErrors: [...this.cleanupErrors.values()] } : {}),

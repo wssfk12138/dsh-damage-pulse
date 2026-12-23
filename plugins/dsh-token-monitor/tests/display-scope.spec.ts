@@ -3,6 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { attachDisplayScope } from '../src/display-scope.ts'
 
 describe('foreground execution routing', () => {
+  it('drops a stale route when a new request has no readable header', async () => {
+    const ctx = new Context()
+    const routes = attachDisplayScope(ctx)
+    const start = (session: object) => ctx.emit('agent/assistant-stream', { agent: { session }, frame: { type: 'start' } } as never)
+    await start({ id: 'a', requestHeader: () => ({ config: { provider: 'previous', model: 'old' } }) })
+    expect(routes.has('a')).toBe(true)
+    await start({ id: 'a' })
+    expect(routes.has('a')).toBe(false)
+    await ctx.fiber.dispose()
+  })
   it('keeps concurrent sessions separate, retains tool waits and releases completed routes', async () => {
     const ctx = new Context()
     const routes = attachDisplayScope(ctx)

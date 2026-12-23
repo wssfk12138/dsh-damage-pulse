@@ -12,6 +12,8 @@ export interface ModuleSnapshot {
   schemaVersion: 1
   revision: number
   version: string
+  /** Root package read by DSH before the separately updated modules run. */
+  packageVersion?: string
   pluginRemoved: boolean
   restartRequired: boolean
   modules: ModuleInstallation[]

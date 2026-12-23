@@ -35,6 +35,7 @@ jobs:
           package-manager-cache: false
       - name: Install pinned tools and build the contract
         run: |
+          npm install -g npm@11.16.0 --ignore-scripts
           npm install -g pnpm@11.7.0 --ignore-scripts
           bash scripts/cloud-setup.sh
       - name: Compatibility, types and build
@@ -42,8 +43,8 @@ jobs:
           pnpm check:compat
           pnpm typecheck
           pnpm build
-          mkdir release unpack
-          pnpm pack --pack-destination release
+          mkdir intermediate release unpack
+          pnpm pack --pack-destination intermediate
           pnpm check:bundle
       - name: Node and Vitest suites
         run: pnpm test
@@ -58,18 +59,18 @@ jobs:
           if [[ -n "$REQUESTED" ]]; then
             [[ "$GITHUB_REF" == refs/heads/master && ( "$REQUESTED" == "v$version" || "$REQUESTED" == check-oidc ) ]]
           fi
-          tgz="release/dsh-damage-pulse-$version.tgz"
-          tar -xzf "$tgz" -C unpack
+          tgz="dsh-damage-pulse-$version.tgz"
+          node scripts/cloud-npm.mjs "$(npm root -g)/npm/bin/npm-cli.js" "intermediate/$tgz" release
+          tar -xzf "release/$tgz" -C unpack
           node scripts/cloud-assets.mjs unpack/package release
           node scripts/smoke-package-tgz.mjs unpack/package
-          # A rehearsal may use an already published version.
-          npm publish --dry-run --force --ignore-scripts --access public "./$tgz"
+          [[ $(find release -mindepth 1 | wc -l) == 8 ]]
           (cd release && sha256sum *.tgz *.json *.json.gz > SHA256SUMS)
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           {
             echo "### v$version · $GITHUB_SHA"
-            echo '已完成打包和隔离冒烟。真实桌面结果见 windows 任务。正式发布需要另行审批。'
+            echo '已核对隔离 npm 请求、安装包字节和冒烟结果。真实桌面结果见 windows 任务。正式发布需要另行审批。'
             echo '~~~'
             cat release/SHA256SUMS
             echo '~~~'
@@ -85,6 +86,11 @@ jobs:
           if-no-files-found: error
 
   windows:
+    name: Windows desktop (${{ matrix.channel }})
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, develop]
     needs: verify
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
@@ -101,7 +107,7 @@ jobs:
           node-version: '24.18.1'
           package-manager-cache: false
       - name: Verify and extract official desktop
-        run: ./scripts/desktop/windows.ps1
+        run: ./scripts/desktop/windows.ps1 -Channel ${{ matrix.channel }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
@@ -118,7 +124,7 @@ jobs:
           if ((Get-Content candidate/SHA256SUMS) -cnotcontains "$hash  $($tgz[0].Name)") { throw 'Candidate mismatch' }
       - name: Install in a clean desktop profile
         run: |
-          npm install --prefix scripts/desktop --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.61.1
+          npm install --prefix scripts/desktop --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.61.1 semver@7.7.3
           if ($LASTEXITCODE) { throw 'Playwright install failed' }
           node scripts/desktop/install.cjs
       - name: Exercise desktop
@@ -128,7 +134,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: windows-desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          name: windows-desktop-${{ matrix.channel }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             evidence/*.png
             evidence/*.json
@@ -169,10 +175,20 @@ jobs:
           set -euo pipefail
           echo "$DIGEST  SHA256SUMS" | sha256sum -c -
           sha256sum -c SHA256SUMS
+          [[ $(wc -l < SHA256SUMS) == 8 && $(find . -mindepth 1 | wc -l) == 9 ]]
           npm install -g npm@11.16.0 --ignore-scripts
+          [[ $(npm --version) == 11.16.0 ]]
+          tgz="dsh-damage-pulse-${TAG#v}.tgz"
+          mkdir ../source ../repacked
+          tar -xzf "$tgz" -C ../source
+          cd ../source/package
+          [[ ! -e .npmrc ]]
+          node -e 'const p = require("./package.json"); if (p.name !== "dsh-damage-pulse" || "v"+p.version !== process.env.TAG || p.publishConfig || p.workspaces) process.exit(1)'
+          npm pack --ignore-scripts --pack-destination ../../repacked
+          cmp "../../release/$tgz" "../../repacked/$tgz"
           # npm dry-run alone accepts missing credentials. Require an actual OIDC exchange.
-          npm publish --dry-run --force --ignore-scripts --access public --loglevel=verbose \
-            "./dsh-damage-pulse-${TAG#v}.tgz" > "$RUNNER_TEMP/npm-probe.log" 2>&1
+          npm publish . --dry-run --force --ignore-scripts --access public --tag latest --loglevel=verbose \
+            > "$RUNNER_TEMP/npm-probe.log" 2>&1
           grep -q 'Successfully retrieved and set token' "$RUNNER_TEMP/npm-probe.log" || {
             echo '::error::npm OIDC exchange failed. Check publisher configuration and expiry.'
             exit 1
@@ -193,6 +209,7 @@ jobs:
           registry="https://registry.npmjs.org/$pkg"
           [[ "$(gh api "repos/$repo/branches/master" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq 'length')" == 0 ]]
+          gh api --paginate --slurp "repos/$repo/releases?per_page=100" | jq -e --arg t "$TAG" 'all(.[][]; .tag_name != $t)' > /dev/null
           [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$registry/$version")" == 404 ]]
           latest=$(curl -fsS "$registry/latest" | jq -er .version)
           [[ "$latest" != "$version" && "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" == "$version" ]]
@@ -201,13 +218,25 @@ jobs:
             --notes-file ../notes.md "$tgz" *.json *.json.gz
           gh release download "$TAG" -R "$repo" --dir ../draft
           (cd ../draft && sha256sum -c ../release/SHA256SUMS)
-          npm publish "./$tgz" --ignore-scripts --access public --provenance --tag latest
+          (cd ../source/package && npm publish . --ignore-scripts --access public --provenance --tag latest)
+          # Require full version metadata as well as the dist-tag and the exact approved bytes.
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tgz" | openssl base64 -A)"
+          verified=false
           for attempt in {1..18}; do
-            if curl -fsS "$registry/latest" | jq -e --arg v "$version" '.version == $v' &&
-              curl -fsS "$registry/-/$tgz" -o ../npm.tgz; then break; fi
+            if curl -q -fsS -H 'Accept: application/json' "$registry/$version" |
+              jq -e --arg v "$version" --arg p "$pkg" --arg i "$integrity" --arg url "$registry/-/$tgz" '
+                .name == $p and .version == $v and .dist.integrity == $i and .dist.tarball == $url and
+                (keys | all(. != "_resolved" and . != "_from" and . != "_where" and . != "_location" and
+                  . != "_spec" and . != "_args" and . != "_requested" and . != "_path" and . != "_realpath"))
+              ' > /dev/null &&
+              curl -q -fsS -H 'Accept: application/json' "$registry" | jq -e --arg v "$version" '.["dist-tags"].latest == $v' > /dev/null &&
+              curl -q -fsS "$registry/-/$tgz" -o ../npm.tgz && cmp -s "$tgz" ../npm.tgz; then
+              verified=true
+              break
+            fi
             sleep 10
           done
-          cmp "$tgz" ../npm.tgz
+          [[ "$verified" == true ]] || { echo '::error::npm version, source fields, latest or bytes mismatch. Check the draft before recovery.'; exit 1; }
           gh release edit "$TAG" -R "$repo" --draft=false --latest
           [[ "$(gh api "repos/$repo/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
           gh release download "$TAG" -R "$repo" --dir ../published

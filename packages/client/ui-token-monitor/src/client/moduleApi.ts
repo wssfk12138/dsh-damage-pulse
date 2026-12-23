@@ -9,6 +9,7 @@ const moduleId = (value: unknown): value is string => typeof value === 'string' 
 const flag = (value: unknown): value is boolean => typeof value === 'boolean'
 const snapshot = (value: unknown): value is ModuleSnapshot => object(value) && value.schemaVersion === 1
   && Number.isSafeInteger(value.revision) && (value.revision as number) >= 0 && version(value.version)
+  && (value.packageVersion === undefined || version(value.packageVersion))
   && flag(value.pluginRemoved) && flag(value.restartRequired) && Array.isArray(value.modules) && value.modules.length <= 64
   && (value.cleanupPending === undefined || flag(value.cleanupPending))
   && (value.cleanupErrors === undefined || Array.isArray(value.cleanupErrors) && value.cleanupErrors.length <= 65 && value.cleanupErrors.every(code => typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)))

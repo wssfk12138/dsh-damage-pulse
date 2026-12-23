@@ -17,7 +17,9 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 ## Installation
 
-**4.3.22** has been tested on DeepSeek Harness Desktop `0.3.0-rc.4`. It adds light and dark glass themes, searchable pricing templates, and separate CNY and USD totals. Install the full package and restart the desktop app. [Release notes and compatibility](docs/releases/v4.3.22.md)
+**4.3.23** supports DeepSeek Harness Desktop `0.3.0-rc.5` and `0.4.0-alpha.1`. Install the full package and restart DSH. Module updates keep the original package’s host compatibility declaration. [Compatibility and upgrade notes](docs/releases/v4.3.23.md)
+
+**4.3.22** added light and dark glass themes, searchable pricing templates, and separate CNY and USD totals. [Release notes](docs/releases/v4.3.22.md)
 
 **4.3.18** fixes an issue where DeepSeek Harness Desktop `0.3.0-rc.2` and `0.3.0-rc.3` skipped the plugin at startup. [Release notes](docs/releases/v4.3.18.md)
 

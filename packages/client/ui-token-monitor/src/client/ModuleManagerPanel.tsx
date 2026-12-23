@@ -123,7 +123,12 @@ export function ModuleManagerPanel({ snapshot, refresh, onClose, onConfigErased,
               <a className={`${css.community} ${css.qq}`} href="https://qm.qq.com/q/YAJxK5i7Qc" target="_blank" rel="noreferrer noopener" aria-label={t('modulesQQ')} title={t('modulesQQ')}><span className={css.qqLabel}>{t('modulesQQLabel')}</span><ManagerCommunityIcon kind="qq" /></a>
             </div>
           </div>
-          <p className={css.note}>{t('modulesNote')}</p>
+          <p className={css.note}>
+            {snapshot?.packageVersion && snapshot.packageVersion !== snapshot.version
+              ? t('modulesPackageOlder', { version: snapshot.packageVersion, current: snapshot.version })
+              : t('modulesFullPackage')}
+            <br />{t('modulesNote')}
+          </p>
           {!snapshot && <p role="status">{t('modulesLoading')}</p>}
           <div className={css.grid}>{snapshot?.modules.map((module) => {
             const removed = module.status !== 'installed', pending = module.status === 'pending-delete', copy = labels[module.id]
