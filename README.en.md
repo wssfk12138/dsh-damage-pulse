@@ -11,13 +11,33 @@ English | [简体中文](README.md)
   <a href="#sponsors"><img src="assets/fastai-sponsor.svg" alt="Fastai model sponsor"></a>
 </p>
 
-A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requests, conversation totals, and historical spending, with the Whale Girl companion reacting to token consumption.
+Track AI spending in DeepSeek Harness Desktop. The floating card shows your balance and latest token usage. Right-click it to open **Usage details** and see what each request cost.
 
 [Install](#installation) · [Features](#features) · [Troubleshooting](#troubleshooting) · [Advanced reference](docs/REFERENCE.en.md) · [Release notes](https://github.com/wssfk12138/dsh-damage-pulse/releases)
+
+The **liquid glass** interface follows the desktop theme. The dark overview below shows costs in CNY and USD separately. [See the light theme and itemized charges](#usage-history-and-plan-quotas).
+
+<p align="center"><img src="docs/assets/readme/usage-overview.png" alt="Dark liquid glass overview with separate CNY and USD totals, token usage and cache hit rate" width="100%"></p>
 
 ## Installation
 
 **4.3.23** supports DeepSeek Harness Desktop `0.3.0-rc.5` and `0.4.0-alpha.1`. Install the full package and restart DSH. Module updates keep the original package’s host compatibility declaration. [Compatibility and upgrade notes](docs/releases/v4.3.23.md)
+
+Add `dsh-damage-pulse` in the desktop Plugins page, install from [npm](https://www.npmjs.com/package/dsh-damage-pulse), or download the complete `.tgz` for your version from [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases).
+
+```powershell
+dsh plugin --profile desktop add dsh-damage-pulse
+```
+
+Replace `desktop` with your actual profile name. **Fully quit the desktop application, including its tray process, and reopen it.** Check the version in the balance card’s Uninstall / Update menu.
+
+- For marketplaces that check host dependencies, choose the full 4.3.8 package or newer. Version 4.3.7 and earlier can be rejected because of their old utility dependency declarations. Check which version your chosen channel provides before installing.
+- For a specific version, use its prebuilt release `.tgz`. Repository URLs, `github:` specifications, Source code archives, and unbuilt source folders lack the runtime payload.
+- If the Plugins page reports an existing installation, remove it before adding the complete package again. Keep settings and history; do not clear the ledger to fix startup errors.
+- Configure `DEEPSEEK_API_KEY` through DSH credentials for official API balance queries. Usage collection and billing also work without balance credentials.
+
+<details>
+<summary>Earlier releases and supported desktop versions</summary>
 
 **4.3.22** added light and dark glass themes, searchable pricing templates, and separate CNY and USD totals. [Release notes](docs/releases/v4.3.22.md)
 
@@ -37,18 +57,7 @@ A usage, cost, and balance monitor for DeepSeek Harness. Inspect individual requ
 
 **4.3.10** adds Harness 0.2.3-alpha.3 compatibility, the 2027 holiday calendar and unified model and official service usage with per-request service labels. [Release notes](docs/releases/v4.3.10.md)
 
-Add `dsh-damage-pulse` in the desktop Plugins page, install from [npm](https://www.npmjs.com/package/dsh-damage-pulse), or download the complete `.tgz` for your version from [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases).
-
-```powershell
-dsh plugin --profile desktop add dsh-damage-pulse
-```
-
-Replace `desktop` with your actual profile name. **Fully quit the desktop application, including its tray process, and reopen it.** Check the version in the balance card’s Uninstall / Update menu.
-
-- For marketplaces that check host dependencies, choose the full 4.3.8 package or newer. Version 4.3.7 and earlier can be rejected because of their old utility dependency declarations. Check which version your chosen channel provides before installing.
-- For a specific version, use its prebuilt release `.tgz`. Repository URLs, `github:` specifications, Source code archives, and unbuilt source folders lack the runtime payload.
-- If the Plugins page reports an existing installation, remove it before adding the complete package again. Keep settings and history; do not clear the ledger to fix startup errors.
-- Configure `DEEPSEEK_API_KEY` through DSH credentials for official API balance queries. Usage collection and billing also work without balance credentials.
+</details>
 
 <details>
 <summary>Older host compatibility</summary>
@@ -63,24 +72,24 @@ Keep older hosts on their own lockfile and dependency versions. See the [referen
 
 ## Features
 
-The rc.5 desktop screenshots use synthetic sample data. Plan quotas and some token summaries use response stubs to demonstrate rendering, rather than real provider query results.
+These screenshots show plugin **4.3.23** on DeepSeek Harness Desktop **0.3.0-rc.5**. The conversations, balances, token counts, Plan quotas and WeChat status use sample data.
 
 ### Balance card and Whale Girl
 
-See the balance, request input/output/cache tokens, first-token and total latency, and peak/off-peak status. The balance is reconciled every 60 seconds; an unavailable query hides the amount while local statistics continue. Drag the card, move it with the keyboard, or use its context menu to open feature panels.
+The card shows input, output and cached tokens, time to first token, total duration and the current pricing period. It refreshes your balance periodically. If the provider cannot return a balance, the card hides the amount and keeps tracking usage. Drag the card or use the keyboard to move it. It remembers its position.
 
 Whale Girl idles, blinks, and reacts to charges, cache misses, depleted balance, and recharge recovery. She can be hidden independently. Animation defaults to 80% of the card width while preserving existing custom settings.
 
-<p align="center"><img src="docs/assets/readme/balance-card-usage.png" alt="Balance card and Whale Girl" width="440"></p>
+<p align="center"><img src="docs/assets/readme/balance-card-usage.png" alt="Whale Girl above the balance, token counts, time to first token and total duration" width="400"></p>
 
 <details>
-<summary>More: no-balance state, context menu, workspace, and character details</summary>
+<summary>View the card without a balance, the context menu, the workspace and character artwork</summary>
 
-<p align="center"><img src="docs/assets/readme/balance-card-no-credentials.png" alt="Tokens and latency without a balance" width="410"></p>
+<p align="center"><img src="docs/assets/readme/balance-card-no-credentials.png" alt="Token counts and timings when the balance is unavailable" width="360"></p>
 
-<p align="center"><img src="docs/assets/readme/balance-card-context-menu.png" alt="Balance card context menu" width="440"></p>
+<p align="center"><img src="docs/assets/readme/balance-card-context-menu.png" alt="Menu for usage details, notifications, pricing rules and updates" width="400"></p>
 
-<p align="center"><img src="docs/assets/readme/workspace-overview.png" alt="Card in the desktop workspace" width="100%"></p>
+<p align="center"><img src="docs/assets/readme/workspace-overview.png" alt="Desktop conversation with sidebar costs, session totals and the floating card" width="100%"></p>
 
 <p align="center"><img src="docs/assets/readme/whale-girl-idle-bite-finger.png" alt="Idle character artwork" width="260"></p>
 
@@ -90,26 +99,26 @@ Whale Girl idles, blinks, and reacts to charges, cache misses, depleted balance,
 
 ### Usage history and Plan quotas
 
-Per-request usage appears in the conversation and session totals near the composer. The draggable, resizable details window supports time/model/project/conversation filters, column selection, and per-request cost breakdowns. Summaries cover today, 7 days, 30 days, or all history, including spending, requests, tokens, and cache metrics.
+The conversation shows usage per request, and the composer shows session totals. In **Usage details**, filter by time, model, project or conversation. Select the **i** next to a charge to see input, cache and output costs. You can move or resize the window and choose which columns to show.
 
-The Plan quotas tab shows subscribed providers’ 5-hour and weekly windows, remaining allowance, and next refresh. It appears only when a plan is detected; an API key alone does not leave an empty tab.
+The overview shows spending, requests, tokens and cache hits for today, the last 7 or 30 days, or all available history.
 
-<p align="center"><img src="docs/assets/readme/usage-details.png" alt="Usage details and filters" width="100%"></p>
+When a subscription is detected, **Plan quotas** shows the remaining allowance and next reset for each window, such as five hours or one week.
+
+<p align="center"><img src="docs/assets/readme/usage-details.png" alt="Light liquid glass view with time, model, project and conversation filters above itemized costs" width="100%"></p>
 
 <details>
-<summary>More: statistics, columns, cost breakdown, and Plan quotas</summary>
+<summary>View provider filters, columns, cost breakdown and Plan quotas</summary>
 
-<p align="center"><img src="docs/assets/readme/usage-overview.png" alt="Eight historical usage metrics" width="720"></p>
+<p align="center"><img src="docs/assets/readme/usage-details-by-provider.png" alt="Spending and cache metrics filtered to DeepSeek’s official service" width="740"></p>
 
-<p align="center"><img src="docs/assets/readme/usage-details-by-provider.png" alt="Statistics by provider" width="500"></p>
+<p align="center"><img src="docs/assets/readme/usage-details-columns.png" alt="Column picker with model, tokens, cost and timestamp selected" width="220"></p>
 
-<p align="center"><img src="docs/assets/readme/usage-details-columns.png" alt="Column selector" width="330"></p>
+<p align="center"><img src="docs/assets/readme/fee-explanation.png" alt="Input, cache and output charges totaling CNY 0.434 for one request" width="400"></p>
 
-<p align="center"><img src="docs/assets/readme/fee-explanation.png" alt="Cost breakdown and total" width="500"></p>
+The screenshot shows the full cost breakdown. In the app, scroll inside the popover to see the total.
 
-The cost popover is expanded for readability; the normal interface scrolls within it.
-
-<p align="center"><img src="docs/assets/readme/plan-quota.png" alt="Plan quota windows and refresh times" width="100%"></p>
+<p align="center"><img src="docs/assets/readme/plan-quota.png" alt="Five-hour and weekly Plan usage, remaining percentages and reset times" width="100%"></p>
 
 </details>
 
@@ -121,12 +130,12 @@ Right-click the balance card, open the pricing rules, and select a provider and 
 
 Edit fixed or peak/off-peak prices, tiers, and multipliers, or configure provider scripts that return a balance, custom text, or quota windows. DeepSeek’s default peak hours are 09:00–12:00 and 14:00–18:00 Beijing time on weekdays; weekends, including adjusted workdays, and public holidays are off-peak all day. Built-in prices are segmented by effective date; consult [official pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing) and the loaded rules for actual rates.
 
-<p align="center"><img src="docs/assets/readme/billing-rules.png" alt="Editable pricing rules" width="720"></p>
+<p align="center"><img src="docs/assets/readme/billing-rules.png" alt="Model pricing with a rate template, billing currency and weekday peak hours" width="100%"></p>
 
 <details>
-<summary>More: balance scripts and advanced configuration</summary>
+<summary>View the provider balance script and advanced settings</summary>
 
-<p align="center"><img src="docs/assets/readme/balance-script.png" alt="Provider balance script" width="720"></p>
+<p align="center"><img src="docs/assets/readme/balance-script.png" alt="Built-in DeepSeek balance script in the dark theme" width="100%"></p>
 
 See the [reference](docs/REFERENCE.en.md) for script output, historical pricing, and animation scale.
 
@@ -136,12 +145,12 @@ See the [reference](docs/REFERENCE.en.md) for script output, historical pricing,
 
 Set daily budget, peak/off-peak, and consecutive cache-anomaly alerts through companion bubbles or ClawBot WeChat messages. Budget alerts do not block or cancel requests. Business notifications default to off; test messages work independently. Settings include QR login, connection status, refresh, reconnect, and disconnect.
 
-<p align="center"><img src="docs/assets/readme/settings-dialog.png" alt="Alert rules and WeChat connection settings" width="720"></p>
+<p align="center"><img src="docs/assets/readme/settings-dialog.png" alt="Light notification settings with budget, peak pricing, cache alerts and WeChat sign-in" width="760"></p>
 
 <details>
-<summary>More: alert rules and WeChat example</summary>
+<summary>View alert rules and a sample WeChat notification</summary>
 
-<p align="center"><img src="docs/assets/readme/notification-settings.png" alt="Budget, calendar, and cache alert rules" width="520"></p>
+<p align="center"><img src="docs/assets/readme/notification-settings.png" alt="Budget, peak and off-peak transitions, and cache alerts in the dark theme" width="380"></p>
 
 <p align="center"><img src="docs/assets/readme/dsh-damage-pulse-wechat-live.jpg" alt="WeChat notification example" width="520"></p>
 
@@ -153,7 +162,7 @@ Pet, overview, notifications, billing, and WeChat are independently removable mo
 
 Uninstall / Update checks GitHub Releases and verifies the version, download source, and SHA-256 before installing. Normal upgrades retain settings, the ledger, and module-removal state.
 
-<p align="center"><img src="docs/assets/readme/module-management.png" alt="Five feature modules and verified updates" width="640"></p>
+<p align="center"><img src="docs/assets/readme/module-management.png" alt="Uninstall and update panel with the plugin version and five installed modules" width="720"></p>
 
 ## Troubleshooting
 
