@@ -25,7 +25,7 @@
 
 ## 安装
 
-**4.3.23** 支持 DeepSeek Harness 桌面版 `0.3.0-rc.5` 和 `0.4.0-alpha.1`。请安装完整插件包并重启 DSH。插件内的模块更新保留原安装包的兼容声明。[适用版本与升级说明](docs/releases/v4.3.23.md)
+**4.3.32** 新增对 DeepSeek Harness 桌面版 `0.4.1-alpha.1` 的支持，并已在 `0.4.0-rc.2` 验证。请从 DSH 插件管理安装完整包并重启。仅更新功能模块会保留旧的宿主兼容声明。[适用版本与升级说明](docs/releases/v4.3.32.md)
 
 桌面版「插件」页可添加 `dsh-damage-pulse`。也可以从 [npm](https://www.npmjs.com/package/dsh-damage-pulse) 安装，或从 [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases) 下载对应版本的完整 `.tgz`。
 

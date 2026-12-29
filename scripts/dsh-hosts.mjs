@@ -14,7 +14,7 @@ export const historical = [
 ]
 
 // The Windows desktop matrix covers these builds. Keep the evidence on the release.
-export const desktopBaselines = ['0.3.0-rc.5', '0.4.0-alpha.1']
+export const desktopBaselines = ['0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-rc.2', '0.4.1-alpha.1']
 
 // Each number is an inclusive maximum. Omitted channels stay closed.
 // Use exclusions for a broken build without changing the next pin.
@@ -22,13 +22,18 @@ export const tracks = [
   { release: '0.3.0', rc: 12, stable: true },
   { release: '0.3.1', alpha: 5, rc: 5, stable: true },
   { release: '0.4.0', alpha: 9, rc: 8, stable: true },
-  { release: '0.4.1', stable: true },
+  // 0.4.1-alpha.1 is the tested baseline. The remaining alpha, rc and
+  // stable pins are bounded pre-compatibility reservations for this host line.
+  { release: '0.4.1', alpha: 9, rc: 8, stable: true },
 ]
 export const exclusions = []
 
 // When the optional market index cannot fit, a reviewed switch to 'full'
 // keeps every install decision exact. Older markets then show 'unknown'.
-export const discoveryMode = 'indexed'
+// The 0.4.1 prerelease window no longer fits dshmarket's 256-character
+// discovery fields. Full mode keeps the exact host gate and marks older
+// indexed markets as unknown instead of widening or truncating the range.
+export const discoveryMode = 'full'
 
 export const hostUtilities = {
   '@deepseek-ai/cordis': '^4.0.1 || 4.2.0-alpha.1 || 4.2.0-alpha.2 || 4.2.0-alpha.3 || 4.2.0-alpha.4 || 4.2.2-alpha.3',

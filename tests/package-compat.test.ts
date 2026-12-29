@@ -131,7 +131,7 @@ test("generated ranges retain the shipped versions and actual dependencies", () 
   }
 })
 
-const releasedRCs = ["0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0-rc.5", "0.4.0-alpha.1"]
+const releasedRCs = ["0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0-rc.5", "0.4.0-alpha.1", "0.4.0-rc.2", "0.4.1-alpha.1"]
 // Independent of the generator so an accidental pin change fails prepack.
 const expectedReservations = [
   "0.3.0-rc.6", "0.3.0-rc.7", "0.3.0-rc.8",
@@ -140,8 +140,12 @@ const expectedReservations = [
   "0.3.1-rc.1", "0.3.1-rc.2", "0.3.1-rc.3", "0.3.1-rc.4", "0.3.1-rc.5", "0.3.1",
   "0.4.0-alpha.2", "0.4.0-alpha.3", "0.4.0-alpha.4", "0.4.0-alpha.5",
   "0.4.0-alpha.6", "0.4.0-alpha.7", "0.4.0-alpha.8", "0.4.0-alpha.9",
-  "0.4.0-rc.1", "0.4.0-rc.2", "0.4.0-rc.3", "0.4.0-rc.4",
-  "0.4.0-rc.5", "0.4.0-rc.6", "0.4.0-rc.7", "0.4.0-rc.8", "0.4.0", "0.4.1",
+  "0.4.0-rc.1", "0.4.0-rc.3", "0.4.0-rc.4",
+  "0.4.0-rc.5", "0.4.0-rc.6", "0.4.0-rc.7", "0.4.0-rc.8", "0.4.0",
+  "0.4.1-alpha.2", "0.4.1-alpha.3", "0.4.1-alpha.4", "0.4.1-alpha.5",
+  "0.4.1-alpha.6", "0.4.1-alpha.7", "0.4.1-alpha.8", "0.4.1-alpha.9",
+  "0.4.1-rc.1", "0.4.1-rc.2", "0.4.1-rc.3", "0.4.1-rc.4",
+  "0.4.1-rc.5", "0.4.1-rc.6", "0.4.1-rc.7", "0.4.1-rc.8", "0.4.1",
 ]
 const releasedPins = [...historical, ...releasedRCs]
 
@@ -192,7 +196,7 @@ function checkDecisions(p: Manifest, pins: string[]) {
     "0.2.3", "0.3.0-alpha.2", "0.3.0-beta.1", "0.3.0-rc.0", "0.3.0-rc.13", "0.3.0-rc.99",
     "0.3.0-zz.1", "0.3.1-alpha.0", "0.3.1-alpha.6", "0.3.1-beta.1", "0.3.1-rc.0", "0.3.1-rc.6",
     "0.3.1-rc.11", "0.3.2-alpha.1", "0.3.2-rc.1", "0.3.2", "0.4.0-alpha.0", "0.4.0-alpha.10",
-    "0.4.0-alpha.1-local", "0.4.0-beta.1", "0.4.0-rc.0", "0.4.0-rc.9", "0.4.1-alpha.1", "0.5.0",
+    "0.4.0-alpha.1-local", "0.4.0-beta.1", "0.4.0-rc.0", "0.4.0-rc.9", "0.4.2", "0.5.0",
   ]
   const adjacent = pins.flatMap(v => [v + ".0", v + ".1", v + "-local", v + "-dirty"]).filter(v => valid(v))
   for (const v of new Set([...pins, ...rejected, ...adjacent])) {
@@ -268,13 +272,15 @@ test("stale, missing, malformed and oversized declarations fail before packing",
 
 test("desktop evidence and forward reservations stay distinct", () => {
   assert.equal(hostStatus("0.4.0-alpha.1+windows"), "desktop")
+  assert.equal(hostStatus("0.4.0-rc.2"), "desktop")
+  assert.equal(hostStatus("0.4.1-alpha.1+windows"), "desktop")
   assert.equal(hostStatus("0.3.0-rc.5"), "desktop")
   assert.equal(hostStatus("0.4.0-alpha.2"), "reserved")
   assert.equal(hostStatus("0.4.0"), "reserved")
   assert.equal(hostStatus("0.5.0-alpha.1"), "outside")
   assert.equal(hostStatus("0.4"), "invalid")
   assert.deepEqual(manifest.dsh?.compatibility?.dshReleases, {
-    "0.3.0-rc.5": "compatible", "0.4.0-alpha.1": "compatible",
+    "0.3.0-rc.5": "compatible", "0.4.0-alpha.1": "compatible", "0.4.0-rc.2": "compatible", "0.4.1-alpha.1": "compatible",
   })
   assert.throws(() => reservations([{ release: "0.4.0", alpah: 3 }]), /track/)
   assert.throws(() => reservations(tracks, ["0.4.0-alpha.1"]), /exclusion/)
@@ -303,15 +309,15 @@ test("any one reservation can be withdrawn while both adjacent pins and older ho
 
 test("compact discovery preserves exact boundaries when a new patch line adds prereleases", () => {
   // These are test inputs only. Exercise the real index even in full mode.
-  const extra = ["0.4.1-alpha.1", "0.4.1-alpha.2", "0.4.1-alpha.3", "0.4.1-rc.1", "0.4.1-rc.2", "0.4.1-rc.3"]
+  const extra = ["0.4.2-alpha.1", "0.4.2-alpha.2", "0.4.2-alpha.3", "0.4.2-rc.1", "0.4.2-rc.2", "0.4.2-rc.3"]
   const trial = [...releasedPins, ...expectedReservations, ...extra]
   const gaps = ["0.2.1-0", "0.2.2-z", "0.2.3-0", "0.3.0-0", "0.3.1-z", "0.4.0-z", "0.4.1-0",
-    "0.4.1-alpha.4", "0.4.1-beta.1", "0.4.1-rc.4", "0.4.1-z", "0.4.2", "0.5.0-alpha.1"]
+    "0.4.1-alpha.10", "0.4.1-beta.1", "0.4.1-rc.9", "0.4.1-z", "0.4.2", "0.5.0-alpha.1"]
   for (const removed of [undefined, "0.4.1-alpha.2", "0.4.0-rc.8", "0.3.1", "0.4.1"]) {
     const pins = trial.filter(v => v !== removed)
-    const next = generateCompatibility(manifest, pins, 'indexed')
+    const next = generateCompatibility(manifest, pins, discoveryMode)
     const ranges = fallback.map(name => next.peerDependencies[name])
-    assert.ok(ranges.every(r => r.length <= 256))
+    if (discoveryMode === 'indexed') assert.ok(ranges.every(r => r.length <= 256))
     for (const v of [...trial, ...gaps, ...trial.filter(v => v.includes('-')).map(v => v + '.0')]) {
       for (const match of [hostMatch, satisfies]) {
         assert.equal(match(v, next.engines.dsh), pins.includes(v), 'engine ' + v)

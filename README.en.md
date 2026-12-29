@@ -21,7 +21,7 @@ The **liquid glass** interface follows the desktop theme. The dark overview belo
 
 ## Installation
 
-**4.3.23** supports DeepSeek Harness Desktop `0.3.0-rc.5` and `0.4.0-alpha.1`. Install the full package and restart DSH. Module updates keep the original package’s host compatibility declaration. [Compatibility and upgrade notes](docs/releases/v4.3.23.md)
+**4.3.32** adds support for DeepSeek Harness Desktop `0.4.1-alpha.1` and has also been tested on `0.4.0-rc.2`. Install the full package in DSH and restart the app. Module updates keep the original host compatibility declaration. [Compatibility and upgrade notes](docs/releases/v4.3.32.md)
 
 Add `dsh-damage-pulse` in the desktop Plugins page, install from [npm](https://www.npmjs.com/package/dsh-damage-pulse), or download the complete `.tgz` for your version from [GitHub Releases](https://github.com/wssfk12138/dsh-damage-pulse/releases).
 
