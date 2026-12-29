@@ -375,3 +375,20 @@ test("allows the Cordis and Schemastery versions used by supported desktop hosts
   assert.equal(satisfies("3.20.2-alpha.4", schemaRange), false)
   assert.equal(satisfies("3.20.0", schemaRange), true)
 })
+
+test("desktop utility prereleases pass the default npm check only within the reserved window", () => {
+  for (const [name, version] of [["@deepseek-ai/cordis", "4.3.1"], ["@deepseek-ai/schemastery", "3.21.1"]]) {
+    const range = manifest.peerDependencies[name]
+    for (const [channel, count] of [["alpha", 9], ["rc", 8]] as const) {
+      for (let i = 1; i <= count; i++) {
+        const pin = version + "-" + channel + "." + i
+        assert.equal(satisfies(pin, range), true, name + " must admit " + pin)
+      }
+    }
+    for (const suffix of ["alpha.0", "alpha.10", "alpha.1-local", "rc.0", "rc.9", "beta.1"]) {
+      assert.equal(satisfies(version + "-" + suffix, range), false, name + " must reject " + suffix)
+    }
+  }
+  assert.ok(satisfies("19.3.1", manifest.peerDependencies.react))
+  assert.ok(satisfies("18.2.0", manifest.peerDependencies.react))
+})

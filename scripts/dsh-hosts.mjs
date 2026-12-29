@@ -35,7 +35,16 @@ export const exclusions = []
 // indexed markets as unknown instead of widening or truncating the range.
 export const discoveryMode = 'full'
 
+// npm semver excludes prereleases from caret ranges by default. Only
+// reserve the listed channels of the two builds shipped with DSH 0.4.1.
+function utilityPrereleases(version) {
+  return [
+    ...Array.from({ length: 9 }, (_, i) => version + '-alpha.' + (i + 1)),
+    ...Array.from({ length: 8 }, (_, i) => version + '-rc.' + (i + 1)),
+  ].join(' || ')
+}
+
 export const hostUtilities = {
-  '@deepseek-ai/cordis': '^4.0.1 || 4.2.0-alpha.1 || 4.2.0-alpha.2 || 4.2.0-alpha.3 || 4.2.0-alpha.4 || 4.2.2-alpha.3',
-  '@deepseek-ai/schemastery': '^3.18.1 || 3.20.0-alpha.3 || 3.20.0-alpha.4 || 3.20.2-alpha.3',
+  '@deepseek-ai/cordis': '^4.0.1 || 4.2.0-alpha.1 || 4.2.0-alpha.2 || 4.2.0-alpha.3 || 4.2.0-alpha.4 || 4.2.2-alpha.3 || ' + utilityPrereleases('4.3.1'),
+  '@deepseek-ai/schemastery': '^3.18.1 || 3.20.0-alpha.3 || 3.20.0-alpha.4 || 3.20.2-alpha.3 || ' + utilityPrereleases('3.21.1'),
 }
